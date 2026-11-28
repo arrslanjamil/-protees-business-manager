@@ -32,6 +32,11 @@ const emptyForm = {
   deviceEmployeeId: '',
 }
 
+function ordinalDay(day: number): string {
+  const suffix = day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'
+  return `${day}${suffix}`
+}
+
 export function EmployeesPage() {
   const { employeesWithBalance, salaryPayments, grandAdvances, addEmployee, updateEmployee, deleteEmployee, setEmployeeActive, addSalaryIncrement } = useData()
   const { itemsFor, addItem } = useMasterData()
@@ -298,6 +303,9 @@ export function EmployeesPage() {
                     </div>
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-white">{emp.name}</p>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Salary date: {emp.salary_date != null ? `${ordinalDay(emp.salary_date)} of month` : 'Not set'}
+                      </p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <Badge color={emp.is_active ? 'green' : 'red'}>{emp.is_active ? 'Active' : 'Inactive'}</Badge>
                         {(() => {

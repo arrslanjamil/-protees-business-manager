@@ -349,6 +349,14 @@ export function SalaryPage() {
               searchPlaceholder="Search employee…"
               emptyMessage="No employee found"
             />
+            {selectedEmployee && (
+              <p className="mt-1.5 text-xs text-slate-500">
+                Salary date:{' '}
+                <span className="text-slate-300">
+                  {selectedEmployee.salary_date != null ? `${selectedEmployee.salary_date} of every month` : 'Not set'}
+                </span>
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-4">
