@@ -136,8 +136,11 @@ export function ProteesUnitPage() {
   }, [unitAdvances, unitPayments])
 
   const filteredTimeline = useMemo(
-    () => timeline.filter((e) => isWithinRange(e.date, historyFrom, historyTo)),
-    [timeline, historyFrom, historyTo]
+    () =>
+      timeline.filter((e) =>
+        e.type === 'Payment' && historyRange !== 'custom' ? true : isWithinRange(e.date, historyFrom, historyTo)
+      ),
+    [timeline, historyFrom, historyTo, historyRange]
   )
 
   // --- Supervisor modal ---------------------------------------------------------
