@@ -240,6 +240,7 @@ export function ProteesUnitPage() {
   const [overtimeAmount, setOvertimeAmount] = useState('')
   const [paymentNotes, setPaymentNotes] = useState('')
   const [selectedAdvances, setSelectedAdvances] = useState<Record<number, string>>({})
+  const [netPaidInput, setNetPaidInput] = useState('')
   const [savingPayment, setSavingPayment] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
 
@@ -251,20 +252,24 @@ export function ProteesUnitPage() {
     setOvertimeAmount('')
     setPaymentNotes('')
     setSelectedAdvances({})
+    setNetPaidInput('')
     setPaymentError(null)
     setPaymentModalOpen(true)
   }
 
   const piecesNum = Number(piecesInput) || 0
   const pieceRateNum = Number(pieceRateInput) || 0
-  const gross = Number(grossAmount) || 0
   const overtime = Number(overtimeAmount) || 0
-  const totalDue = gross + overtime
-  const allocations = outstandingAdvances
+  const selectableAdvances = outstandingAdvances.filter((a) => a.date <= paymentDate)
+  const allocations = selectableAdvances
     .map((a) => ({ advanceId: a.id, amount: Number(selectedAdvances[a.id]) || 0, remaining: a.remaining }))
     .filter((a) => a.amount > 0)
   const advanceDeduction = allocations.reduce((sum, a) => sum + a.amount, 0)
-  const netPayment = Math.max(0, totalDue - advanceDeduction)
+  const netPaidGiven = netPaidInput.trim() !== ''
+  const netPaidNum = Number(netPaidInput) || 0
+  const gross = netPaidGiven ? Math.max(0, netPaidNum + advanceDeduction - overtime) : Number(grossAmount) || 0
+  const totalDue = gross + overtime
+  const netPayment = netPaidGiven ? netPaidNum : Math.max(0, totalDue - advanceDeduction)
 
   function toggleAdvance(id: number, remaining: number, checked: boolean) {
     setSelectedAdvances((prev) => {
@@ -642,8 +647,21 @@ export function ProteesUnitPage() {
             </div>
           </div>
           <div>
-            <label className="label-field">Gross payment amount {piecesNum > 0 && '(auto from pieces × rate — edit to set the real total)'}</label>
-            <input type="number" className="input-field" value={grossAmount} onChange={(e) => setGrossAmount(e.target.value)} placeholder="0" />
+            <label className="label-field">
+              Gross payment amount {netPaidGiven ? '(worked out from net paid + advances)' : piecesNum > 0 ? '(auto from pieces × rate — edit to set the real total)' : ''}
+            </label>
+            <input
+              type="number"
+              className="input-field"
+              value={netPaidGiven ? String(gross) : grossAmount}
+              onChange={(e) => setGrossAmount(e.target.value)}
+              disabled={netPaidGiven}
+              placeholder="0"
+            />
+          </div>
+          <div>
+            <label className="label-field">Net amount actually paid (optional)</label>
+            <input type="number" className="input-field" value={netPaidInput} onChange={(e) => setNetPaidInput(e.target.value)} placeholder="Fill this if you only know the final amount paid" />
           </div>
           <div>
             <label className="label-field">Overtime amount (optional)</label>
@@ -652,10 +670,10 @@ export function ProteesUnitPage() {
 
           <div className="space-y-2">
             <label className="label-field">Advances to deduct from this payment</label>
-            {outstandingAdvances.length === 0 ? (
-              <p className="text-xs text-slate-500">No outstanding advances.</p>
+            {selectableAdvances.length === 0 ? (
+              <p className="text-xs text-slate-500">No outstanding advances on or before this payment date.</p>
             ) : (
-              outstandingAdvances.map((a) => {
+              selectableAdvances.map((a) => {
                 const checked = selectedAdvances[a.id] !== undefined
                 return (
                   <div key={a.id} className="flex items-center gap-3 rounded-xl border border-white/10 bg-base-900/60 px-3 py-2">
