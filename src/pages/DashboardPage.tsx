@@ -163,7 +163,10 @@ export function DashboardPage() {
   )
   const periodSalaryNet = periodSalaryListRegular.reduce((s, p) => s + Number(p.net_amount), 0)
   const periodUnitNet = periodUnitList.reduce((s, p) => s + Number(p.net_amount), 0)
-  const salaryPaid = periodSalaryNet + periodUnitNet
+  // Every salary recorded in the period counts as money out, Unit employees included.
+  const periodAllSalaryNet = periodSalaryList.reduce((s, p) => s + Number(p.net_amount), 0)
+  const periodUnitEmployeeNet = periodAllSalaryNet - periodSalaryNet
+  const salaryPaid = periodAllSalaryNet + periodUnitNet
 
   // Total Unit Cost — mirrors the Protees Unit page's Unit Overview card:
   // Unit Employee/Supervisor payments plus Unit Expenses for the period.
@@ -329,9 +332,9 @@ export function DashboardPage() {
   const departmentRows = useMemo<DepartmentRow[]>(
     () => [
       { department: 'Employees (Cutting Department)', payroll: totalPayroll, paid: periodSalaryNet, due: salaryDue },
-      { department: 'Protees Unit', payroll: null, paid: periodUnitNet, due: null },
+      { department: 'Protees Unit', payroll: null, paid: periodUnitNet + periodUnitEmployeeNet, due: null },
     ],
-    [totalPayroll, periodSalaryNet, salaryDue, periodUnitNet]
+    [totalPayroll, periodSalaryNet, salaryDue, periodUnitNet, periodUnitEmployeeNet]
   )
 
   // =========================================================================
@@ -391,10 +394,10 @@ export function DashboardPage() {
   const salaryPaidDrillRows = useMemo<LedgerDrillRow[]>(
     () =>
       [
-        ...periodSalaryListRegular.map((p) => ({ id: `sal-${p.id}`, date: p.payment_date, type: 'Salary', name: p.employee_name, amount: Number(p.net_amount), notes: p.notes ?? '' })),
+        ...periodSalaryList.map((p) => ({ id: `sal-${p.id}`, date: p.payment_date, type: 'Salary', name: p.employee_name, amount: Number(p.net_amount), notes: p.notes ?? '' })),
         ...periodUnitList.map((p) => ({ id: `unit-${p.id}`, date: p.payment_date, type: 'Unit Payment', name: p.supervisor_name, amount: Number(p.net_amount), notes: p.notes ?? '' })),
       ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
-    [periodSalaryListRegular, periodUnitList]
+    [periodSalaryList, periodUnitList]
   )
 
   const totalExpensesDrillRows = useMemo<LedgerDrillRow[]>(
