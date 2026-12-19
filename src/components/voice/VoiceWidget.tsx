@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Check, Loader2, Mic, MicOff, Sparkles, Square } from 'lucide-react'
 import { useVoiceCommand } from '@/hooks/useVoiceCommand'
 import { useData } from '@/context/DataContext'
@@ -18,6 +18,17 @@ export function VoiceWidget() {
   const [phase, setPhase] = useState<Phase>('listening')
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const startTimerRef = useRef<number | null>(null)
+  const closeTimerRef = useRef<number | null>(null)
+
+  function clearTimers() {
+    if (startTimerRef.current !== null) window.clearTimeout(startTimerRef.current)
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current)
+    startTimerRef.current = null
+    closeTimerRef.current = null
+  }
+
+  useEffect(() => clearTimers, [])
 
   const { status, transcript, errorMessage, start, stop, reset } = useVoiceCommand()
   const { employees, supervisors, addAdvance, addExpense, addExpenseCategory, expenseCategoryNames, recordSalaryPayment, recordUnitPayment, suggestedDeduction, balanceFor } = useData()
@@ -74,14 +85,16 @@ export function VoiceWidget() {
   }, [intent, personName, employees, suggestedDeduction])
 
   function openWidget() {
+    clearTimers()
     setOpen(true)
     setPhase('listening')
     setSubmitError(null)
     reset()
-    setTimeout(() => start(), 150)
+    startTimerRef.current = window.setTimeout(() => start(), 300)
   }
 
   function closeWidget() {
+    clearTimers()
     stop()
     setOpen(false)
     reset()
@@ -136,7 +149,7 @@ export function VoiceWidget() {
         throw new Error("Couldn't understand that command. Try again with a clearer phrase.")
       }
       setPhase('done')
-      setTimeout(closeWidget, 1400)
+      closeTimerRef.current = window.setTimeout(closeWidget, 1400)
     } catch (err) {
       setSubmitError(getErrorMessage(err, 'Something went wrong.'))
     } finally {
