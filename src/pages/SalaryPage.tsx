@@ -56,6 +56,22 @@ export function SalaryPage() {
 
   // --- Attendance for the selected employee + pay period ----------------------
   const daysInMonth = new Date(year, month, 0).getDate()
+  const salaryDueInfo = useMemo(() => {
+    if (!selectedEmployee) return null
+    const day = selectedEmployee.salary_date
+    const lastPayment = salaryPayments
+      .filter((p) => p.employee_name === selectedEmployee.name)
+      .reduce<string | null>((latest, p) => (!latest || p.payment_date > latest ? p.payment_date : latest), null)
+    if (day == null) return { day: null, dueDate: null, daysLeft: null, lastPayment }
+    const dueDay = Math.min(day, daysInMonth)
+    const dueDate = `${year}-${String(month).padStart(2, '0')}-${String(dueDay).padStart(2, '0')}`
+    const toUtc = (iso: string) => {
+      const [y, m, d] = iso.split('-').map(Number)
+      return Date.UTC(y, m - 1, d)
+    }
+    const daysLeft = Math.round((toUtc(dueDate) - toUtc(todayISO())) / 86400000)
+    return { day, dueDate, daysLeft, lastPayment }
+  }, [selectedEmployee, salaryPayments, month, year, daysInMonth])
   const periodStart = `${year}-${String(month).padStart(2, '0')}-01`
   const periodEnd = `${year}-${String(month).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`
   const periodAttendance = useMemo(
@@ -349,13 +365,45 @@ export function SalaryPage() {
               searchPlaceholder="Search employee…"
               emptyMessage="No employee found"
             />
-            {selectedEmployee && (
-              <p className="mt-1.5 text-xs text-slate-500">
-                Salary date:{' '}
-                <span className="text-slate-300">
-                  {selectedEmployee.salary_date != null ? `${selectedEmployee.salary_date} of every month` : 'Not set'}
-                </span>
-              </p>
+            {selectedEmployee && salaryDueInfo && (
+              <div className="mt-2 space-y-1 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-400">Salary date</span>
+                  <span className="font-semibold text-white">
+                    {salaryDueInfo.day != null ? `${salaryDueInfo.day} of every month` : 'Not set'}
+                  </span>
+                </div>
+                {salaryDueInfo.dueDate && salaryDueInfo.daysLeft != null && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-slate-400">
+                      Due for {MONTH_NAMES[month - 1]} {year}
+                    </span>
+                    <span
+                      className={classNames(
+                        'font-semibold',
+                        salaryDueInfo.daysLeft > 0 ? 'text-neon-amber' : 'text-neon-green'
+                      )}
+                    >
+                      {formatDate(salaryDueInfo.dueDate)} ·{' '}
+                      {salaryDueInfo.daysLeft > 0
+                        ? `not yet due (in ${salaryDueInfo.daysLeft} day${salaryDueInfo.daysLeft === 1 ? '' : 's'})`
+                        : salaryDueInfo.daysLeft === 0
+                          ? 'due today'
+                          : `date has passed (${-salaryDueInfo.daysLeft} day${salaryDueInfo.daysLeft === -1 ? '' : 's'} ago)`}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-400">Last salary paid</span>
+                  <span className="text-slate-300">{salaryDueInfo.lastPayment ? formatDate(salaryDueInfo.lastPayment) : 'No payment yet'}</span>
+                </div>
+                {selectedEmployee.join_date && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-slate-400">Joined</span>
+                    <span className="text-slate-300">{formatDate(selectedEmployee.join_date)}</span>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
