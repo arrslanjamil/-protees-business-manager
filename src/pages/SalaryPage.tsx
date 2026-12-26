@@ -43,7 +43,9 @@ export function SalaryPage() {
 
   const selectedEmployee = employeesWithBalance.find((e) => e.name === employeeName)
   const isContract = selectedEmployee?.employee_type === 'contract'
-  const ratePerPiece = selectedEmployee?.rate_per_piece ?? 0
+  const [rateInput, setRateInput] = useState('')
+  const defaultRate = Number(selectedEmployee?.rate_per_piece ?? 0)
+  const ratePerPiece = rateInput.trim() !== '' ? Number(rateInput) || 0 : defaultRate
 
   const sortedPayments = useMemo(
     () => [...salaryPayments].sort((a, b) => {
@@ -109,6 +111,7 @@ export function SalaryPage() {
     setEmployeeName('')
     setBaseAmount('')
     setPiecesCompleted('')
+    setRateInput('')
     setOvertimeHoursInput('')
     setOvertimeAmount('')
     setIncludeOvertime(false)
@@ -129,6 +132,7 @@ export function SalaryPage() {
     const emp = employeesWithBalance.find((e) => e.name === name)
     if (!emp) return
     setPiecesCompleted('')
+    setRateInput('')
     // Clear the amount too, not just the checkbox: now that the typed field is
     // what actually gets paid, leaving it behind would carry one employee's
     // overtime onto the next one picked in the same modal.
@@ -150,6 +154,15 @@ export function SalaryPage() {
     setPiecesCompleted(value)
     if (isContract && employeeName) {
       const gross = (Number(value) || 0) * ratePerPiece
+      setDeduction(String(suggestedDeduction(employeeName, 'cutting_department', gross)))
+    }
+  }
+
+  function handleRateChange(value: string) {
+    setRateInput(value)
+    if (isContract && employeeName) {
+      const rate = value.trim() !== '' ? Number(value) || 0 : defaultRate
+      const gross = (Number(piecesCompleted) || 0) * rate
       setDeduction(String(suggestedDeduction(employeeName, 'cutting_department', gross)))
     }
   }
@@ -437,8 +450,15 @@ export function SalaryPage() {
                 />
               </div>
               <div>
-                <label className="label-field">Rate per piece</label>
-                <input type="text" className="input-field opacity-70" value={formatCurrency(ratePerPiece)} readOnly />
+                <label className="label-field">Rate per piece (Rs)</label>
+                <input
+                  type="number"
+                  className="input-field"
+                  value={rateInput}
+                  onChange={(e) => handleRateChange(e.target.value)}
+                  placeholder={String(defaultRate)}
+                />
+                <p className="mt-1 text-[11px] text-slate-500">Default {formatCurrency(defaultRate)} — type a number to change it for this payment.</p>
               </div>
             </div>
           ) : (
@@ -576,8 +596,10 @@ export function SalaryPage() {
               <div className="mt-2 space-y-1.5 rounded-xl bg-white/[0.02] px-3.5 py-2.5 text-xs text-slate-400">
                 {isContract && (
                   <div className="flex items-center justify-between">
-                    <span>Pieces Completed</span>
-                    <span className="text-slate-300">{pieces}</span>
+                    <span>Pieces × Rate</span>
+                    <span className="text-slate-300">
+                      {pieces} × {formatCurrency(ratePerPiece)}
+                    </span>
                   </div>
                 )}
                 <div className="flex items-center justify-between">
