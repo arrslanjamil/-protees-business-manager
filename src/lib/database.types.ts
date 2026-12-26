@@ -1799,6 +1799,7 @@ export type Database = {
           updated_by_user_id: string | null
           updated_by_username: string | null
           year: number
+          extras_description: string | null
         }
         Insert: {
           absent_deduction?: number
@@ -1831,6 +1832,7 @@ export type Database = {
           updated_by_user_id?: string | null
           updated_by_username?: string | null
           year: number
+          extras_description?: string | null
         }
         Update: {
           absent_deduction?: number
@@ -1863,6 +1865,7 @@ export type Database = {
           updated_by_user_id?: string | null
           updated_by_username?: string | null
           year?: number
+          extras_description?: string | null
         }
         Relationships: [
           {

@@ -77,6 +77,8 @@ interface RecordSalaryInput {
   leaveDeduction?: number
   otherDeduction?: number
   otherDeductionReason?: string | null
+  /** What the extras (shown instead of overtime for per-piece staff) were for. */
+  extrasDescription?: string | null
   /** employee_item_purchases rows being settled by this payment. */
   itemPurchaseIds?: number[]
 }
@@ -740,6 +742,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     leaveDeduction,
     otherDeduction,
     otherDeductionReason,
+    extrasDescription,
     itemPurchaseIds,
     paymentMethod,
     bankAccountId,
@@ -776,6 +779,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         other_deduction: otherDeduction ?? 0,
         other_deduction_reason: otherDeduction ? otherDeductionReason ?? null : null,
         item_deduction: itemDeduction,
+        extras_description: overtimeAmount > 0 ? extrasDescription?.trim() || null : null,
         payment_method: paymentMethod ?? 'Cash',
         bank_account_id: paymentMethod === 'Online' ? (bankAccountId ?? null) : null,
         reference_number: paymentMethod === 'Online' ? (referenceNumber?.trim() || null) : null,

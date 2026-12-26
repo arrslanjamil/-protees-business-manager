@@ -21,6 +21,7 @@ export function SalaryPage() {
   const [baseAmount, setBaseAmount] = useState('')
   const [piecesCompleted, setPiecesCompleted] = useState('')
   const [overtimeHoursInput, setOvertimeHoursInput] = useState('')
+  const [extrasDescription, setExtrasDescription] = useState('')
   const [overtimeAmount, setOvertimeAmount] = useState('')
   const [includeOvertime, setIncludeOvertime] = useState(false)
   const [deduction, setDeduction] = useState('')
@@ -114,6 +115,7 @@ export function SalaryPage() {
     setRateInput('')
     setOvertimeHoursInput('')
     setOvertimeAmount('')
+    setExtrasDescription('')
     setIncludeOvertime(false)
     setDeduction('')
     setMonth(now.getMonth() + 1)
@@ -138,6 +140,7 @@ export function SalaryPage() {
     // overtime onto the next one picked in the same modal.
     setIncludeOvertime(false)
     setOvertimeAmount('')
+    setExtrasDescription('')
     setOtherDeductionReason('')
     setOtherDeductionAmount('')
     if (emp.employee_type === 'contract') {
@@ -203,7 +206,11 @@ export function SalaryPage() {
       return
     }
     if (overtime < 0) {
-      setError('Overtime cannot be negative.')
+      setError(isContract ? 'Extras cannot be negative.' : 'Overtime cannot be negative.')
+      return
+    }
+    if (isContract && overtime > 0 && !extrasDescription.trim()) {
+      setError('Write what the extras were for (for example the pattern name).')
       return
     }
     if (ded < 0 || ded > base + overtime) {
@@ -242,6 +249,7 @@ export function SalaryPage() {
         leaveDeduction: deductionBreakdown?.leaveDeduction ?? 0,
         otherDeduction,
         otherDeductionReason: otherDeductionReason.trim() || null,
+        extrasDescription: isContract ? extrasDescription.trim() || null : null,
         itemPurchaseIds: outstandingItems.map((i) => i.id),
       })
       setModalOpen(false)
@@ -279,7 +287,7 @@ export function SalaryPage() {
                 <th className="px-5 py-3.5">Employee</th>
                 <th className="px-5 py-3.5">Period</th>
                 <th className="px-5 py-3.5">Base</th>
-                <th className="px-5 py-3.5">Overtime</th>
+                <th className="px-5 py-3.5">Overtime / Extras</th>
                 <th className="px-5 py-3.5">Deductions</th>
                 <th className="px-5 py-3.5">Net Paid</th>
                 <th className="px-5 py-3.5">Method</th>
@@ -314,7 +322,10 @@ export function SalaryPage() {
                     </td>
                     <td className="px-5 py-3.5">
                       {p.overtime_amount > 0 ? (
-                        <span className="text-neon-cyan">+{formatCurrency(p.overtime_amount)}</span>
+                        <div>
+                          <span className="text-neon-cyan">+{formatCurrency(p.overtime_amount)}</span>
+                          {p.extras_description && <p className="mt-0.5 text-[11px] text-slate-500">Extras: {p.extras_description}</p>}
+                        </div>
                       ) : p.overtime_hours ? (
                         <span className="text-slate-500" title="Available but not included">
                           {formatHours(p.overtime_hours)} unused
@@ -468,6 +479,33 @@ export function SalaryPage() {
             </div>
           )}
 
+          {isContract ? (
+            <div className="space-y-3">
+              <div>
+                <label className="label-field">Extras — what was it for?</label>
+                <input
+                  className="input-field"
+                  value={extrasDescription}
+                  onChange={(e) => setExtrasDescription(e.target.value)}
+                  placeholder="e.g. pattern name"
+                />
+              </div>
+              <div>
+                <label className="label-field">Extras amount (Rs)</label>
+                <input
+                  type="number"
+                  className="input-field"
+                  value={overtimeAmount}
+                  onChange={(e) => {
+                    setOvertimeAmount(e.target.value)
+                    setIncludeOvertime(false)
+                  }}
+                  placeholder="0"
+                />
+                <p className="mt-1 text-xs text-slate-500">Money paid on top of the piece amount. It is added to this payment.</p>
+              </div>
+            </div>
+          ) : (
           <div className="space-y-3">
             <div>
               <label className="label-field">Overtime Hours</label>
@@ -506,6 +544,7 @@ export function SalaryPage() {
               <p className="mt-1 text-xs text-slate-500">Auto-calculated from hours, or edit manually</p>
             </div>
           </div>
+          )}
 
           {employeeName && (
             <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
@@ -607,7 +646,7 @@ export function SalaryPage() {
                   <span className="text-slate-300">{formatCurrency(base)}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>Overtime Amount</span>
+                  <span>{isContract ? 'Extras' : 'Overtime Amount'}</span>
                   <span className="text-neon-cyan">+{formatCurrency(overtime)}</span>
                 </div>
                 <div className="flex items-center justify-between">
