@@ -1,5 +1,5 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
-import { Scissors, ShieldCheck, ShoppingBag, Sparkles, Store } from 'lucide-react'
+import { ShoppingBag, Sparkles } from 'lucide-react'
 import { DataProvider } from '@/context/DataContext'
 import { CollectionsProvider } from '@/context/CollectionsContext'
 import { MasterDataProvider } from '@/context/MasterDataContext'
@@ -15,6 +15,7 @@ import { DashboardPage } from '@/pages/DashboardPage'
 import { EmployeesPage } from '@/pages/EmployeesPage'
 import { SalaryPage } from '@/pages/SalaryPage'
 import { ProteesUnitPage } from '@/pages/ProteesUnitPage'
+import { ProductionPage } from '@/pages/ProductionPage'
 import { UnitExpensesPage } from '@/pages/UnitExpensesPage'
 import { AdvancesPage } from '@/pages/AdvancesPage'
 import { ReportsPage } from '@/pages/ReportsPage'
@@ -31,7 +32,8 @@ import { ZKTecodiagnosticsPage } from '@/pages/ZKTecodiagnosticsPage'
 import { DeviceIntegrationPage } from '@/pages/DeviceIntegrationPage'
 import { FactoryAuthProvider } from '@/context/FactoryAuthContext'
 import { FactoryRoot } from '@/pages/factory/FactoryRoot'
-import { FactoryDashboardPage } from '@/pages/factory/FactoryDashboardPage'
+import { FactoryHome } from '@/pages/factory/FactoryHome'
+import { FactoryStagePage } from '@/pages/factory/FactoryStagePage'
 import { FactoryProductsPage } from '@/pages/factory/FactoryProductsPage'
 import { FactoryProductDetailPage } from '@/pages/factory/FactoryProductDetailPage'
 import { FactoryProductionPlansPage } from '@/pages/factory/FactoryProductionPlansPage'
@@ -55,6 +57,7 @@ export default function App() {
                         <Route element={<AppLayout />}>
                           <Route path="/" element={<DashboardPage />} />
                           <Route path="/protees-unit" element={<ProteesUnitPage />} />
+                          <Route path="/protees-unit/production" element={<ProductionPage />} />
                           <Route path="/unit-expenses" element={<UnitExpensesPage />} />
                           <Route path="/employees" element={<EmployeesPage />} />
                           <Route path="/salary" element={<SalaryPage />} />
@@ -83,16 +86,17 @@ export default function App() {
                           </FactoryAuthProvider>
                         }
                       >
-                        <Route index element={<FactoryDashboardPage />} />
+                        <Route index element={<FactoryHome />} />
                         <Route path="products" element={<FactoryProductsPage />} />
                         <Route path="products/:id" element={<FactoryProductDetailPage />} />
                         <Route path="plans" element={<FactoryProductionPlansPage />} />
                         <Route path="team" element={<FactoryTeamMembersPage />} />
                         <Route path="digital-print" element={<FactoryComingSoonPage icon={Sparkles} title="Digital Print" phase="Phase 2" />} />
-                        <Route path="cutting" element={<FactoryComingSoonPage icon={Scissors} title="Cutting" phase="Phase 2" />} />
-                        <Route path="stitching" element={<FactoryComingSoonPage icon={ShoppingBag} title="Stitching" phase="Phase 3" />} />
-                        <Route path="quality" element={<FactoryComingSoonPage icon={ShieldCheck} title="Quality" phase="Phase 4" />} />
-                        <Route path="store" element={<FactoryComingSoonPage icon={Store} title="Store" phase="Phase 4" />} />
+                        <Route path="cutting" element={<FactoryStagePage stage="cutting" />} />
+                        <Route path="stitching" element={<FactoryStagePage stage="stitching" />} />
+                        <Route path="clipping" element={<FactoryStagePage stage="clipping" />} />
+                        <Route path="quality" element={<FactoryStagePage stage="quality" />} />
+                        <Route path="store" element={<FactoryStagePage stage="warehouse" />} />
                         <Route path="shopify" element={<FactoryComingSoonPage icon={ShoppingBag} title="Shopify" phase="Phase 5" />} />
                       </Route>
                     </Routes>

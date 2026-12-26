@@ -19,7 +19,8 @@ interface AuthContextValue {
   appUser: AppUser | null
   username: string | null
   displayName: string | null
-  signIn: (username: string, password: string) => Promise<void>
+  /** Resolves to where this login belongs: the whole app, or only its department's screen. */
+  signIn: (username: string, password: string) => Promise<'app' | 'department'>
   signOut: () => Promise<void>
   sessionTimeoutWarning: boolean
 }
@@ -37,6 +38,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function loadAppUser(userId: string): Promise<AppUser | null> {
     const { data } = await supabase.from('app_users').select('*').eq('id', userId).maybeSingle()
     return data ?? null
+  }
+
+  async function hasDepartment(userId: string): Promise<boolean> {
+    const { data } = await supabase.from('profiles').select('role').eq('id', userId).maybeSingle()
+    return Boolean(data?.role)
   }
 
   function resetSessionTimeout() {
@@ -75,7 +81,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.session) {
         const found = await loadAppUser(data.session.user.id)
         if (!active) return
-        if (!found) {
+        if (!found && (await hasDepartment(data.session.user.id))) {
+          // Department staff keep their session, but only /factory opens for them.
+          if (!active) return
+          setSession(data.session)
+          setAppUser(null)
+        } else if (!found) {
           // Valid Supabase credentials, but not one of the allowed app
           // users — never let this session through to the rest of the app.
           await supabase.auth.signOut()
@@ -101,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return
         setSession(newSession)
         setAppUser(found)
-        resetSessionTimeout()
+        if (found) resetSessionTimeout()
       } else {
         setSession(null)
         setAppUser(null)
@@ -141,10 +152,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const found = await loadAppUser(signInData.user.id)
     if (!found) {
+      if (await hasDepartment(signInData.user.id)) return 'department'
       await supabase.auth.signOut()
       throw new UnauthorizedAccessError()
     }
     setAppUser(found)
+    return 'app'
   }
 
   async function signOut() {

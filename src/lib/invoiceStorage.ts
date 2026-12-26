@@ -9,7 +9,7 @@ export const INVOICE_ACCEPT = 'image/*,application/pdf'
 /** Phone photos are often 5-10MB — downscale to a readable-but-light JPEG
  * before uploading. PDFs and anything the browser can't decode pass
  * through untouched. */
-async function compressImage(file: File): Promise<File> {
+export async function compressImage(file: File): Promise<File> {
   if (!file.type.startsWith('image/')) return file
   try {
     const bitmap = await createImageBitmap(file)

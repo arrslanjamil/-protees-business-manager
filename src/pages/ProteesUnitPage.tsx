@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react'
-import { Boxes, HandCoins, MapPin, Pencil, Plus, Receipt, Trash2, UserCog, Users, Wallet } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { supabase } from '@/lib/supabase'
+import { Boxes, Factory, HandCoins, MapPin, Pencil, Plus, Receipt, Trash2, UserCog, Users, Wallet } from 'lucide-react'
 import { useData } from '@/context/DataContext'
 import { useCollections } from '@/context/CollectionsContext'
 import { useToast } from '@/context/ToastContext'
@@ -247,7 +249,10 @@ export function ProteesUnitPage() {
   const [savingPayment, setSavingPayment] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
 
+  const [billBeingPaid, setBillBeingPaid] = useState<number | null>(null)
+
   function openPaymentModal() {
+    setBillBeingPaid(null)
     setPaymentDate(todayISO())
     setGrossAmount('')
     setPiecesInput('')
@@ -259,6 +264,20 @@ export function ProteesUnitPage() {
     setPaymentError(null)
     setPaymentModalOpen(true)
   }
+
+  // "Pay this bill" on the production page lands here with the bill's amount filled in.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const billToPay = (location.state as { bill?: { id: number; amount: number; cutoff: string } } | null)?.bill
+  useEffect(() => {
+    if (!billToPay || !supervisor) return
+    openPaymentModal()
+    setBillBeingPaid(billToPay.id)
+    setGrossAmount(String(billToPay.amount))
+    setPaymentNotes(`Weekly bill up to ${formatDate(billToPay.cutoff)}`)
+    navigate(location.pathname, { replace: true, state: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billToPay, supervisor])
 
   const piecesNum = Number(piecesInput) || 0
   const pieceRateNum = Number(pieceRateInput) || 0
@@ -310,7 +329,7 @@ export function ProteesUnitPage() {
     setSavingPayment(true)
     setPaymentError(null)
     try {
-      await recordUnitPayment({
+      const paymentId = await recordUnitPayment({
         supervisorName: supervisor.name,
         paymentDate,
         totalAmount: gross,
@@ -322,6 +341,10 @@ export function ProteesUnitPage() {
         ratePerPiece: piecesNum > 0 ? pieceRateNum : null,
       })
       setPaymentModalOpen(false)
+      if (billBeingPaid !== null) {
+        const { error: billError } = await supabase.rpc('mark_production_bill_paid', { p_bill_id: billBeingPaid, p_unit_payment_id: paymentId })
+        if (billError) showToast('error', `The payment is saved, but the bill was not marked paid: ${billError.message}`)
+      }
     } catch (err) {
       setPaymentError(errorMessage(err, 'Failed to record payment.'))
     } finally {
@@ -452,6 +475,14 @@ export function ProteesUnitPage() {
           <StatCard label="Total Unit Cost" value={formatCurrency(totalUnitCost)} icon={Wallet} accent="cyan" hint="Payments + Unit Expenses" />
         </div>
       </div>
+
+      <Link
+        to="/protees-unit/production"
+        className="flex items-center justify-center gap-3 rounded-2xl border border-neon-cyan/30 bg-neon-cyan/5 px-4 py-5 text-neon-cyan transition hover:bg-neon-cyan/10"
+      >
+        <Factory size={22} />
+        <span className="text-base font-semibold">Production &amp; Weekly Bill</span>
+      </Link>
 
       <div className="grid grid-cols-2 gap-4">
         <button

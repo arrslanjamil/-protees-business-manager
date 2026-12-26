@@ -1622,24 +1622,210 @@ export type Database = {
         }
         Relationships: []
       }
+      production_batches: {
+        Row: {
+          id: number
+          batch_type: 'urgent' | 'team'
+          team_number: number | null
+          picture_path: string | null
+          notes: string | null
+          cut_date: string
+          created_by: string | null
+          created_by_name: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: number
+          batch_type: 'urgent' | 'team'
+          team_number?: number | null
+          picture_path?: string | null
+          notes?: string | null
+          cut_date: string
+          created_by?: string | null
+          created_by_name?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: number
+          batch_type?: 'urgent' | 'team'
+          team_number?: number | null
+          picture_path?: string | null
+          notes?: string | null
+          cut_date?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      production_bills: {
+        Row: {
+          id: number
+          cutoff_date: string
+          pay_date: string
+          total_pieces: number
+          total_amount: number
+          unit_payment_id: number | null
+          created_by_name: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: number
+          cutoff_date: string
+          pay_date: string
+          total_pieces: number
+          total_amount: number
+          unit_payment_id?: number | null
+          created_by_name?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: number
+          cutoff_date?: string
+          pay_date?: string
+          total_pieces?: number
+          total_amount?: number
+          unit_payment_id?: number | null
+          created_by_name?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      production_categories: {
+        Row: {
+          id: number
+          name: string
+          sort_order: number
+          is_active: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: number
+          name: string
+          sort_order?: number
+          is_active?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: number
+          name?: string
+          sort_order?: number
+          is_active?: boolean
+          created_at?: string
+        }
+        Relationships: []
+      }
+      production_entries: {
+        Row: {
+          id: number
+          batch_id: number
+          stage: 'cutting' | 'stitching' | 'clipping' | 'quality'
+          category_id: number
+          quantity: number
+          rejected: number
+          entry_date: string
+          status: 'pending' | 'verified' | 'disputed'
+          dispute_note: string | null
+          created_by: string | null
+          created_by_name: string | null
+          created_at: string
+          verified_by_name: string | null
+          verified_at: string | null
+          bill_id: number | null
+        }
+        Insert: {
+          id?: number
+          batch_id: number
+          stage: 'cutting' | 'stitching' | 'clipping' | 'quality'
+          category_id: number
+          quantity: number
+          rejected?: number
+          entry_date: string
+          status?: 'pending' | 'verified' | 'disputed'
+          dispute_note?: string | null
+          created_by?: string | null
+          created_by_name?: string | null
+          created_at?: string
+          verified_by_name?: string | null
+          verified_at?: string | null
+          bill_id?: number | null
+        }
+        Update: {
+          id?: number
+          batch_id?: number
+          stage?: 'cutting' | 'stitching' | 'clipping' | 'quality'
+          category_id?: number
+          quantity?: number
+          rejected?: number
+          entry_date?: string
+          status?: 'pending' | 'verified' | 'disputed'
+          dispute_note?: string | null
+          created_by?: string | null
+          created_by_name?: string | null
+          created_at?: string
+          verified_by_name?: string | null
+          verified_at?: string | null
+          bill_id?: number | null
+        }
+        Relationships: []
+      }
+      production_entry_rates: {
+        Row: {
+          entry_id: number
+          rate: number
+        }
+        Insert: {
+          entry_id: number
+          rate: number
+        }
+        Update: {
+          entry_id?: number
+          rate?: number
+        }
+        Relationships: []
+      }
+      production_rates: {
+        Row: {
+          category_id: number
+          stage: 'cutting' | 'stitching' | 'clipping' | 'quality'
+          rate: number
+          updated_at: string
+        }
+        Insert: {
+          category_id: number
+          stage: 'cutting' | 'stitching' | 'clipping' | 'quality'
+          rate: number
+          updated_at?: string
+        }
+        Update: {
+          category_id?: number
+          stage?: 'cutting' | 'stitching' | 'clipping' | 'quality'
+          rate?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
           id: string
           name: string
-          role: string | null
+          role: FactoryRole | null
+          username: string | null
         }
         Insert: {
           created_at?: string
           id: string
           name: string
-          role?: string | null
+          role?: FactoryRole | null
+          username?: string | null
         }
         Update: {
           created_at?: string
           id?: string
           name?: string
-          role?: string | null
+          role?: FactoryRole | null
+          username?: string | null
         }
         Relationships: []
       }
@@ -2452,6 +2638,17 @@ export type Database = {
       factory_role: { Args: never; Returns: string }
       is_app_user: { Args: never; Returns: boolean }
       resolve_login_email: { Args: { p_username: string }; Returns: string }
+      create_production_batch: {
+        Args: { p_type: string; p_team_number: number | null; p_picture_path: string | null; p_notes: string | null; p_cut_date: string; p_items: Json }
+        Returns: number
+      }
+      add_production_entries: { Args: { p_batch_id: number; p_stage: string; p_entry_date: string; p_items: Json }; Returns: undefined }
+      verify_production_entry: { Args: { p_entry_id: number; p_ok: boolean; p_note?: string | null }; Returns: undefined }
+      change_production_entry: { Args: { p_entry_id: number; p_quantity: number; p_rejected?: number }; Returns: undefined }
+      create_production_bill: { Args: { p_cutoff: string }; Returns: number }
+      apply_production_rates_to_unbilled: { Args: never; Returns: undefined }
+      delete_production_bill: { Args: { p_bill_id: number }; Returns: undefined }
+      mark_production_bill_paid: { Args: { p_bill_id: number; p_unit_payment_id: number }; Returns: undefined }
     }
     Enums: {
       [_ in never]: never

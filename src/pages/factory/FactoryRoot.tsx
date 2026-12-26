@@ -1,7 +1,8 @@
 import { Loader2, ShieldQuestion } from 'lucide-react'
+import { Navigate } from 'react-router-dom'
+import { useAuth } from '@/context/AuthContext'
 import { useFactoryAuth } from '@/context/FactoryAuthContext'
 import { FactoryShell } from '@/components/factory/FactoryShell'
-import { FactoryLoginPage } from './FactoryLoginPage'
 
 function FactoryLoadingScreen() {
   return (
@@ -34,8 +35,11 @@ function FactoryPendingApprovalScreen() {
 export function FactoryRoot() {
   const { loading, user, profile } = useFactoryAuth()
 
-  if (loading) return <FactoryLoadingScreen />
-  if (!user) return <FactoryLoginPage />
+  const { loading: appLoading, appUser } = useAuth()
+
+  if (loading || appLoading) return <FactoryLoadingScreen />
+  if (!user) return <Navigate to="/login" replace />
+  if (appUser && !profile?.role) return <Navigate to="/protees-unit/production" replace />
   if (!profile?.role) return <FactoryPendingApprovalScreen />
 
   return <FactoryShell />

@@ -13,10 +13,10 @@ export type CurrentOperationRate = Database['public']['Views']['product_operatio
 
 export const FACTORY_ROLE_LABELS: Record<FactoryRole, string> = {
   admin: 'Admin',
-  cutting_head: 'Cutting Head',
-  stitching_head: 'Stitching Head',
-  quality_head: 'Quality Head',
-  store_manager: 'Store Manager',
+  cutting_head: 'Cutting',
+  stitching_head: 'Stitching',
+  quality_head: 'Quality',
+  store_manager: 'Warehouse',
 }
 
 export const FACTORY_ROLES: FactoryRole[] = ['admin', 'cutting_head', 'stitching_head', 'quality_head', 'store_manager']

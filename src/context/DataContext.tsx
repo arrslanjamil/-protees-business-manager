@@ -220,7 +220,8 @@ interface DataContextValue {
 
   addSalaryIncrement: (input: AddSalaryIncrementInput) => Promise<void>
 
-  recordUnitPayment: (input: RecordUnitPaymentInput) => Promise<void>
+  /** Resolves to the new payment's id. */
+  recordUnitPayment: (input: RecordUnitPaymentInput) => Promise<number>
   deleteUnitPayment: (id: number) => Promise<void>
 
   addExpense: (input: ExpenseInput) => Promise<void>
@@ -895,6 +896,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
 
     await refreshAll()
+    return payment.id
   }
 
   const deleteUnitPayment: DataContextValue['deleteUnitPayment'] = async (id) => {

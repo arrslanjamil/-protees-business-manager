@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useFactoryAuth } from '@/context/FactoryAuthContext'
 import { FactoryDataProvider } from '@/context/FactoryDataContext'
+import { ProductionProvider } from '@/context/ProductionContext'
 import { FACTORY_ROLE_LABELS, type FactoryRole } from '@/lib/factoryTypes'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { classNames } from '@/lib/utils'
@@ -27,14 +28,15 @@ interface FactoryNavItem {
 }
 
 const NAV_ITEMS: FactoryNavItem[] = [
-  { to: '/factory', label: 'Dashboard', icon: LayoutDashboard, roles: 'all', end: true },
+  { to: '/factory', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin'], end: true },
   { to: '/factory/products', label: 'Products', icon: Package, roles: ['admin'] },
   { to: '/factory/plans', label: 'Production Plans', icon: ClipboardList, roles: ['admin'] },
   { to: '/factory/digital-print', label: 'Digital Print', icon: Sparkles, roles: ['admin'] },
   { to: '/factory/cutting', label: 'Cutting', icon: Scissors, roles: ['admin', 'cutting_head'] },
   { to: '/factory/stitching', label: 'Stitching', icon: Factory, roles: ['admin', 'stitching_head'] },
+  { to: '/factory/clipping', label: 'Clipping', icon: Scissors, roles: ['admin', 'stitching_head'] },
   { to: '/factory/quality', label: 'Quality', icon: ShieldCheck, roles: ['admin', 'quality_head'] },
-  { to: '/factory/store', label: 'Store', icon: Store, roles: ['admin', 'store_manager'] },
+  { to: '/factory/store', label: 'Warehouse', icon: Store, roles: ['admin', 'store_manager'] },
   { to: '/factory/shopify', label: 'Shopify', icon: ShoppingBag, roles: ['admin'] },
   { to: '/factory/team', label: 'Team Members', icon: Users, roles: ['admin'] },
 ]
@@ -94,7 +96,9 @@ export function FactoryShell() {
           </nav>
         </header>
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-          <Outlet />
+          <ProductionProvider role={role}>
+            <Outlet />
+          </ProductionProvider>
         </main>
       </div>
     </FactoryDataProvider>

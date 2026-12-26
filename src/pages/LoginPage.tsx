@@ -33,7 +33,11 @@ export function LoginPage() {
     setUnauthorized(false)
     setSubmitting(true)
     try {
-      await signIn(username, password)
+      const destination = await signIn(username, password)
+      if (destination === 'department') {
+        navigate('/factory', { replace: true })
+        return
+      }
       const redirectTo = (location.state as { from?: string } | null)?.from ?? '/'
       navigate(redirectTo, { replace: true })
     } catch (err) {
@@ -143,7 +147,7 @@ export function LoginPage() {
                 className="input-field"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="aqeel or arslan"
+                placeholder="Your username"
                 autoCapitalize="none"
                 autoFocus
               />
