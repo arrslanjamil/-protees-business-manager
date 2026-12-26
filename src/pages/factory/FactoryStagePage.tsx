@@ -7,6 +7,7 @@ import type { FactoryRole } from '@/lib/factoryTypes'
 import { STAGE_LABELS, type ProductionStage } from '@/lib/production'
 
 const STAGE_ROLE: Record<ProductionStage | 'warehouse', FactoryRole> = {
+  sublimation: 'sublimation_head',
   cutting: 'cutting_head',
   stitching: 'stitching_head',
   clipping: 'stitching_head',
@@ -21,7 +22,7 @@ export function FactoryStagePage({ stage }: { stage: ProductionStage | 'warehous
       <div className="space-y-6">
         <div className="flex items-center justify-between gap-4">
           <h1 className="font-display text-2xl font-bold text-white">{stage === 'warehouse' ? 'Warehouse' : STAGE_LABELS[stage]}</h1>
-          <button className="btn-secondary" onClick={refresh}><RefreshCw size={15} /> Refresh</button>
+          <button className="btn-secondary p-3" onClick={refresh} aria-label="Refresh"><RefreshCw size={20} /></button>
         </div>
         {error && <p role="alert" className="text-sm text-neon-red">{error}</p>}
         {loading ? (

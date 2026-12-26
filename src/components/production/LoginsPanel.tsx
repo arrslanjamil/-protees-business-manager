@@ -4,7 +4,7 @@ import { useToast } from '@/context/ToastContext'
 import { FACTORY_ROLE_LABELS, type FactoryRole } from '@/lib/factoryTypes'
 import { errorMessage } from '@/lib/utils'
 
-const DEPARTMENTS: FactoryRole[] = ['cutting_head', 'stitching_head', 'quality_head', 'store_manager']
+const DEPARTMENTS: FactoryRole[] = ['sublimation_head', 'cutting_head', 'stitching_head', 'quality_head', 'store_manager']
 interface StaffLogin { id: string; name: string; username: string; role: FactoryRole | null }
 
 async function callApi<T>(method: 'GET' | 'POST' | 'PATCH', body?: unknown): Promise<T> {
@@ -26,7 +26,7 @@ export function LoginsPanel() {
   const [name, setName] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState<FactoryRole>('cutting_head')
+  const [role, setRole] = useState<FactoryRole>('sublimation_head')
   const [newPasswords, setNewPasswords] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
 

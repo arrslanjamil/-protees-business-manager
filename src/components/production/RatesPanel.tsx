@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useProduction } from '@/context/ProductionContext'
 import { useToast } from '@/context/ToastContext'
-import { STAGE_LABELS, STAGES } from '@/lib/production'
+import { STAGE_LABELS, BILL_STAGES } from '@/lib/production'
 import { errorMessage } from '@/lib/utils'
 
 export function RatesPanel() {
@@ -28,7 +28,7 @@ export function RatesPanel() {
 
   function save() {
     const changed = categories.flatMap((c) =>
-      STAGES.map((stage) => ({ category_id: c.id, stage, text: edits[`${c.id}-${stage}`] })).filter(
+      BILL_STAGES.map((stage) => ({ category_id: c.id, stage, text: edits[`${c.id}-${stage}`] })).filter(
         (x) => x.text !== undefined && x.text.trim() !== (saved.get(`${x.category_id}-${x.stage}`) ?? '')
       )
     )
@@ -50,14 +50,14 @@ export function RatesPanel() {
           <thead>
             <tr className="border-b border-white/5 text-left text-xs uppercase tracking-wider text-slate-500">
               <th className="px-4 py-3">Category</th>
-              {STAGES.map((s) => <th key={s} className="px-2 py-3">{STAGE_LABELS[s]}</th>)}
+              {BILL_STAGES.map((s) => <th key={s} className="px-2 py-3">{STAGE_LABELS[s]}</th>)}
             </tr>
           </thead>
           <tbody>
             {categories.map((c) => (
               <tr key={c.id} className="border-b border-white/5 last:border-0">
                 <td className="px-4 py-2 font-medium text-white">{c.name}</td>
-                {STAGES.map((s) => {
+                {BILL_STAGES.map((s) => {
                   const key = `${c.id}-${s}`
                   return (
                     <td key={s} className="px-2 py-2">

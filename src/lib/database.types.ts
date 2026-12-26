@@ -6,7 +6,7 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
-export type FactoryRole = 'admin' | 'cutting_head' | 'stitching_head' | 'quality_head' | 'store_manager'
+export type FactoryRole = 'admin' | 'sublimation_head' | 'cutting_head' | 'stitching_head' | 'quality_head' | 'store_manager'
 
 export type Database = {
   // Allows to automatically instantiate createClient with right options
@@ -1719,10 +1719,11 @@ export type Database = {
         Row: {
           id: number
           batch_id: number
-          stage: 'cutting' | 'stitching' | 'clipping' | 'quality'
+          stage: 'sublimation' | 'cutting' | 'stitching' | 'clipping' | 'quality'
           category_id: number
           quantity: number
           rejected: number
+          missing: number
           entry_date: string
           status: 'pending' | 'verified' | 'disputed'
           dispute_note: string | null
@@ -1736,10 +1737,11 @@ export type Database = {
         Insert: {
           id?: number
           batch_id: number
-          stage: 'cutting' | 'stitching' | 'clipping' | 'quality'
+          stage: 'sublimation' | 'cutting' | 'stitching' | 'clipping' | 'quality'
           category_id: number
           quantity: number
           rejected?: number
+          missing?: number
           entry_date: string
           status?: 'pending' | 'verified' | 'disputed'
           dispute_note?: string | null
@@ -1753,10 +1755,11 @@ export type Database = {
         Update: {
           id?: number
           batch_id?: number
-          stage?: 'cutting' | 'stitching' | 'clipping' | 'quality'
+          stage?: 'sublimation' | 'cutting' | 'stitching' | 'clipping' | 'quality'
           category_id?: number
           quantity?: number
           rejected?: number
+          missing?: number
           entry_date?: string
           status?: 'pending' | 'verified' | 'disputed'
           dispute_note?: string | null
@@ -2644,7 +2647,7 @@ export type Database = {
       }
       add_production_entries: { Args: { p_batch_id: number; p_stage: string; p_entry_date: string; p_items: Json }; Returns: undefined }
       verify_production_entry: { Args: { p_entry_id: number; p_ok: boolean; p_note?: string | null }; Returns: undefined }
-      change_production_entry: { Args: { p_entry_id: number; p_quantity: number; p_rejected?: number }; Returns: undefined }
+      change_production_entry: { Args: { p_entry_id: number; p_quantity: number; p_rejected?: number; p_missing?: number }; Returns: undefined }
       create_production_bill: { Args: { p_cutoff: string }; Returns: number }
       apply_production_rates_to_unbilled: { Args: never; Returns: undefined }
       delete_production_bill: { Args: { p_bill_id: number }; Returns: undefined }

@@ -16,20 +16,22 @@ export function OverviewPanel() {
       {batches.slice(0, SHOWN).map((batch) => {
         const list = entriesByBatch.get(batch.id) ?? []
         const cells: [string, number][] = [
+          ...(batch.batch_type === 'urgent' ? [['Printed', sum(list, 'sublimation')] as [string, number]] : []),
           ['Cut', sum(list, 'cutting')],
           ['Stitched', sum(list, 'stitching')],
           ['Clipped', sum(list, 'clipping')],
           ['Passed', sum(list, 'quality')],
           ['Rejected', sum(list, 'quality', (e) => e.rejected)],
           ['Warehouse', sum(list, 'quality', (e) => (e.status === 'verified' ? e.quantity : 0))],
+          ['Missing', list.reduce((total, e) => total + e.missing, 0)],
         ]
         return (
           <div key={batch.id} className="card space-y-3">
             <BatchHeader batch={batch} />
-            <div className="grid grid-cols-3 gap-2 text-center sm:grid-cols-6">
+            <div className="grid grid-cols-4 gap-2 text-center sm:grid-cols-8">
               {cells.map(([label, qty]) => (
                 <div key={label} className="rounded-xl bg-white/[0.02] py-2">
-                  <p className="font-display text-lg font-bold text-white">{qty}</p>
+                  <p className="text-lg font-bold text-white">{qty}</p>
                   <p className="text-[11px] text-slate-500">{label}</p>
                 </div>
               ))}

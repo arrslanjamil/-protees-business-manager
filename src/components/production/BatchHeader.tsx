@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Image as ImageIcon } from 'lucide-react'
+import { Flame, Users } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { Badge } from '@/components/ui/Badge'
 import { Modal } from '@/components/ui/Modal'
 import { batchName, type ProductionBatch } from '@/lib/production'
 import { formatDate } from '@/lib/utils'
@@ -28,11 +27,11 @@ function BatchPicture({ path, title }: { path: string; title: string }) {
     }
   }, [path])
 
-  if (!url) return <div className="h-14 w-14 shrink-0 rounded-xl bg-white/5" />
+  if (!url) return <div className="h-24 w-24 shrink-0 rounded-2xl bg-white/5" />
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={`Open picture of ${title}`} className="shrink-0">
-        <img src={url} alt={title} loading="lazy" className="h-14 w-14 rounded-xl object-cover" />
+        <img src={url} alt={title} loading="lazy" className="h-24 w-24 rounded-2xl object-cover" />
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title={title}>
         <img src={url} alt={title} className="w-full rounded-xl" />
@@ -48,16 +47,15 @@ export function BatchHeader({ batch }: { batch: ProductionBatch }) {
       {batch.picture_path ? (
         <BatchPicture path={batch.picture_path} title={name} />
       ) : (
-        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white/5 text-slate-500">
-          <ImageIcon size={18} />
+        <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl ${batch.batch_type === 'urgent' ? 'bg-neon-red/10 text-neon-red' : 'bg-white/5 text-slate-500'}`}>
+          {batch.batch_type === 'urgent' ? <Flame size={34} /> : <Users size={30} />}
         </div>
       )}
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-white">{name}</span>
-          {batch.batch_type === 'urgent' && <Badge color="red">Urgent</Badge>}
+          <span className={`text-2xl font-bold ${batch.batch_type === 'urgent' ? 'text-neon-red' : 'text-white'}`}>{name}</span>
         </div>
-        <p className="mt-0.5 text-xs text-slate-500">Cut {formatDate(batch.cut_date)}</p>
+        <p className="mt-1 text-sm text-slate-400">{formatDate(batch.cut_date)}</p>
         {batch.notes && <p className="mt-0.5 break-words text-xs text-slate-400">{batch.notes}</p>}
       </div>
     </div>

@@ -12,6 +12,7 @@ import { classNames } from '@/lib/utils'
 
 const TABS = [
   { key: 'overview', label: 'Overview', render: () => <OverviewPanel /> },
+  { key: 'sublimation', label: 'Sublimation', render: () => <StagePanel key="sublimation" stage="sublimation" /> },
   { key: 'cutting', label: 'Cutting', render: () => <StagePanel key="cutting" stage="cutting" /> },
   { key: 'stitching', label: 'Stitching', render: () => <StagePanel key="stitching" stage="stitching" /> },
   { key: 'clipping', label: 'Clipping', render: () => <StagePanel key="clipping" stage="clipping" /> },

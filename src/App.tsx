@@ -92,6 +92,7 @@ export default function App() {
                         <Route path="plans" element={<FactoryProductionPlansPage />} />
                         <Route path="team" element={<FactoryTeamMembersPage />} />
                         <Route path="digital-print" element={<FactoryComingSoonPage icon={Sparkles} title="Digital Print" phase="Phase 2" />} />
+                        <Route path="sublimation" element={<FactoryStagePage stage="sublimation" />} />
                         <Route path="cutting" element={<FactoryStagePage stage="cutting" />} />
                         <Route path="stitching" element={<FactoryStagePage stage="stitching" />} />
                         <Route path="clipping" element={<FactoryStagePage stage="clipping" />} />

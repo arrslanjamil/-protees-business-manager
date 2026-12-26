@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { compressImage } from '@/lib/invoiceStorage'
 import { errorMessage } from '@/lib/utils'
 import type {
+  BillStage,
   ProductionBatch,
   ProductionBill,
   ProductionCategory,
@@ -16,6 +17,7 @@ export interface PieceInput {
   category_id: number
   quantity: number
   rejected?: number
+  missing?: number
 }
 
 interface NewBatch {
@@ -43,9 +45,9 @@ interface ProductionContextValue {
   createBatch: (input: NewBatch) => Promise<void>
   addPieces: (batchId: number, stage: ProductionStage, date: string, items: PieceInput[]) => Promise<void>
   verifyEntry: (id: number, ok: boolean, note?: string) => Promise<void>
-  changeEntry: (id: number, quantity: number, rejected: number) => Promise<void>
+  changeEntry: (id: number, quantity: number, rejected: number, missing: number) => Promise<void>
   addCategory: (name: string) => Promise<void>
-  saveRates: (set: { category_id: number; stage: ProductionStage; rate: number }[], cleared: { category_id: number; stage: ProductionStage }[], applyToUnbilled: boolean) => Promise<void>
+  saveRates: (set: { category_id: number; stage: BillStage; rate: number }[], cleared: { category_id: number; stage: BillStage }[], applyToUnbilled: boolean) => Promise<void>
   createBill: (cutoff: string) => Promise<void>
   deleteBill: (id: number) => Promise<void>
 }
@@ -162,8 +164,8 @@ export function ProductionProvider({ role, children }: { role: ProductionRole; c
     addPieces: (batchId, stage, date, items) =>
       run(supabase.rpc('add_production_entries', { p_batch_id: batchId, p_stage: stage, p_entry_date: date, p_items: items as never })),
     verifyEntry: (id, ok, note) => run(supabase.rpc('verify_production_entry', { p_entry_id: id, p_ok: ok, p_note: note ?? null })),
-    changeEntry: (id, quantity, rejected) =>
-      run(supabase.rpc('change_production_entry', { p_entry_id: id, p_quantity: quantity, p_rejected: rejected })),
+    changeEntry: (id, quantity, rejected, missing) =>
+      run(supabase.rpc('change_production_entry', { p_entry_id: id, p_quantity: quantity, p_rejected: rejected, p_missing: missing })),
     addCategory: (name) =>
       run(supabase.from('production_categories').insert({ name, sort_order: Math.max(0, ...categories.map((c) => c.sort_order)) + 1 })),
     saveRates: async (set, cleared, applyToUnbilled) => {

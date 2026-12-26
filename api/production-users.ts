@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { checkAuthorized, getSupabaseAdmin } from './_shared.js'
 
-const DEPARTMENTS = ['cutting_head', 'stitching_head', 'quality_head', 'store_manager']
+const DEPARTMENTS = ['sublimation_head', 'cutting_head', 'stitching_head', 'quality_head', 'store_manager']
 const USERNAME = /^[a-z0-9._-]{3,30}$/
 
 /** Department logins for unit production. Only the business owners can call this. */

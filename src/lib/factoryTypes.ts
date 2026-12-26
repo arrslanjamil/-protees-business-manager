@@ -13,13 +13,14 @@ export type CurrentOperationRate = Database['public']['Views']['product_operatio
 
 export const FACTORY_ROLE_LABELS: Record<FactoryRole, string> = {
   admin: 'Admin',
+  sublimation_head: 'Sublimation',
   cutting_head: 'Cutting',
   stitching_head: 'Stitching',
   quality_head: 'Quality',
   store_manager: 'Warehouse',
 }
 
-export const FACTORY_ROLES: FactoryRole[] = ['admin', 'cutting_head', 'stitching_head', 'quality_head', 'store_manager']
+export const FACTORY_ROLES: FactoryRole[] = ['admin', 'sublimation_head', 'cutting_head', 'stitching_head', 'quality_head', 'store_manager']
 
 export const ADULT_SIZES = ['S', 'M', 'L', 'XL', '2XL'] as const
 export const KIDS_SIZES = ['2-3', '4-5', '6-7', '7-8', '9-10', '11-12', '13', '14', '15-16'] as const

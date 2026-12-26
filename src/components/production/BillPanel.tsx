@@ -4,14 +4,14 @@ import { Trash2, Wallet } from 'lucide-react'
 import { useProduction } from '@/context/ProductionContext'
 import { useToast } from '@/context/ToastContext'
 import { Badge } from '@/components/ui/Badge'
-import { lastFriday, STAGE_LABELS, STAGES, summariseBill, type BillSummary } from '@/lib/production'
+import { BILL_STAGES, lastFriday, STAGE_LABELS, summariseBill, type BillSummary } from '@/lib/production'
 import { errorMessage, formatCurrency, formatDate } from '@/lib/utils'
 
 function BillTable({ summary }: { summary: BillSummary }) {
   const { categoryName } = useProduction()
   return (
     <div className="space-y-4">
-      {STAGES.map((stage) => {
+      {BILL_STAGES.map((stage) => {
         const lines = summary.lines.filter((l) => l.stage === stage)
         if (lines.length === 0) return null
         return (
@@ -46,7 +46,7 @@ export function BillPanel() {
   const [openBill, setOpenBill] = useState<number | null>(null)
 
   const isFriday = cutoff !== '' && new Date(`${cutoff}T12:00:00`).getDay() === 5
-  const unbilled = useMemo(() => entries.filter((e) => e.bill_id === null && e.entry_date <= cutoff), [entries, cutoff])
+  const unbilled = useMemo(() => entries.filter((e) => e.bill_id === null && e.stage !== 'sublimation' && e.entry_date <= cutoff), [entries, cutoff])
   const summary = useMemo(() => summariseBill(unbilled.filter((e) => e.status === 'verified'), entryRates), [unbilled, entryRates])
   const unconfirmed = unbilled.filter((e) => e.status !== 'verified').reduce((sum, e) => sum + e.quantity, 0)
 
@@ -106,7 +106,7 @@ export function BillPanel() {
                   </span>
                   <span className="flex items-center gap-3">
                     <Badge color={paid ? 'green' : 'amber'}>{paid ? 'Paid' : 'Not paid'}</Badge>
-                    <span className="font-display font-bold text-white">{formatCurrency(Number(bill.total_amount))}</span>
+                    <span className="font-bold text-white">{formatCurrency(Number(bill.total_amount))}</span>
                   </span>
                 </button>
                 {openBill === bill.id && <BillTable summary={summariseBill(entries.filter((e) => e.bill_id === bill.id), entryRates)} />}

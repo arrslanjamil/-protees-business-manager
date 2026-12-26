@@ -6,6 +6,8 @@ import { FactoryDashboardPage } from './FactoryDashboardPage'
 export function FactoryHome() {
   const { profile } = useFactoryAuth()
   switch (profile?.role) {
+    case 'sublimation_head':
+      return <Navigate to="/factory/sublimation" replace />
     case 'cutting_head':
       return <Navigate to="/factory/cutting" replace />
     case 'stitching_head':

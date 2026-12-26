@@ -1,83 +1,96 @@
 import { useState } from 'react'
-import { Check, TriangleAlert } from 'lucide-react'
+import { Check, PackageCheck, X } from 'lucide-react'
 import { useProduction } from '@/context/ProductionContext'
 import { useToast } from '@/context/ToastContext'
 import { Modal } from '@/components/ui/Modal'
 import { BatchHeader } from './BatchHeader'
+import { CategoryIcon } from './CategoryIcon'
+import { Empty, NumberBox } from './parts'
 import { STAGE_LABELS, type ProductionEntry, type ProductionStage } from '@/lib/production'
-import { errorMessage, formatDate } from '@/lib/utils'
+import { errorMessage } from '@/lib/utils'
 
-/** Pieces sent by `stages` that the receiving department still has to count and confirm. */
+/** Pieces sent by `stages` that the receiving department still has to count: tick if right, cross if not. */
 export function VerifyList({ stages }: { stages: ProductionStage[] }) {
   const { batches, entriesByBatch, categoryName, verifyEntry } = useProduction()
   const { showToast } = useToast()
   const [busyId, setBusyId] = useState<number | null>(null)
   const [disputing, setDisputing] = useState<ProductionEntry | null>(null)
-  const [note, setNote] = useState('')
+  const [counted, setCounted] = useState('')
 
   const groups = batches
-    .map((batch) => ({ batch, waiting: (entriesByBatch.get(batch.id) ?? []).filter((e) => stages.includes(e.stage) && e.status === 'pending') }))
+    .map((batch) => ({ batch, waiting: (entriesByBatch.get(batch.id) ?? []).filter((e) => stages.includes(e.stage) && e.status === 'pending' && e.quantity > 0) }))
     .filter((g) => g.waiting.length > 0)
+    .sort((a, b) => Number(b.batch.batch_type === 'urgent') - Number(a.batch.batch_type === 'urgent') || a.batch.id - b.batch.id)
 
   async function decide(entry: ProductionEntry, ok: boolean) {
     setBusyId(entry.id)
     try {
-      await verifyEntry(entry.id, ok, ok ? undefined : note)
+      await verifyEntry(entry.id, ok, ok ? undefined : `Counted ${Number(counted)}`)
+      showToast('success', ok ? 'Received' : `Sent back to ${STAGE_LABELS[entry.stage]}`)
       setDisputing(null)
     } catch (err) {
-      showToast('error', errorMessage(err, 'Could not save.'))
+      showToast('error', errorMessage(err, 'Not saved. Try again.'))
     } finally {
       setBusyId(null)
     }
   }
 
+  if (groups.length === 0) return <Empty icon={PackageCheck} text="Nothing to receive" />
+
   return (
-    <section>
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Count and confirm</h2>
-      {groups.length === 0 ? (
-        <p className="text-sm text-slate-500">Nothing waiting to be confirmed.</p>
-      ) : (
-        <div className="space-y-3">
-          {groups.map(({ batch, waiting }) => (
-            <div key={batch.id} className="card space-y-3">
-              <BatchHeader batch={batch} />
-              {waiting.map((e) => (
-                <div key={e.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/[0.02] px-3 py-2.5">
-                  <div className="text-sm">
-                    <p className="text-white">
-                      {categoryName(e.category_id)}: <strong>{e.quantity}</strong>
-                      {e.rejected > 0 && <span className="text-neon-red"> · {e.rejected} rejected</span>}
-                    </p>
-                    <p className="text-xs text-slate-500">{STAGE_LABELS[e.stage]} · {formatDate(e.entry_date)} · {e.created_by_name}</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button className="btn-secondary px-3 py-2 text-xs" disabled={busyId === e.id} onClick={() => { setNote(''); setDisputing(e) }}>
-                      <TriangleAlert size={14} /> Wrong count
-                    </button>
-                    <button className="btn-primary px-3 py-2 text-xs" disabled={busyId === e.id} onClick={() => decide(e, true)}>
-                      <Check size={14} /> Confirm
-                    </button>
-                  </div>
-                </div>
-              ))}
+    <div className="space-y-4">
+      {groups.map(({ batch, waiting }) => (
+        <div key={batch.id} className={`card space-y-3 ${batch.batch_type === 'urgent' ? 'border-2 border-neon-red/50' : ''}`}>
+          <BatchHeader batch={batch} />
+          {waiting.map((e) => (
+            <div key={e.id} className="flex items-center gap-3 rounded-2xl bg-white/[0.03] p-3">
+              <CategoryIcon name={categoryName(e.category_id)} />
+              <div className="min-w-0 flex-1">
+                <p className="text-3xl font-bold text-white">{e.quantity}</p>
+                <p className="text-sm text-slate-300">{categoryName(e.category_id)}</p>
+                <p className="text-xs text-slate-500">{STAGE_LABELS[e.stage]}</p>
+              </div>
+              <button
+                aria-label={`Wrong count, ${categoryName(e.category_id)} ${STAGE_LABELS[e.stage]}`}
+                disabled={busyId === e.id}
+                onClick={() => { setCounted(''); setDisputing(e) }}
+                className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-neon-red/50 bg-neon-red/10 text-neon-red disabled:opacity-40"
+              >
+                <X size={34} />
+              </button>
+              <button
+                aria-label={`Correct count, ${categoryName(e.category_id)} ${STAGE_LABELS[e.stage]}`}
+                disabled={busyId === e.id}
+                onClick={() => decide(e, true)}
+                className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-neon-green/60 bg-neon-green/15 text-neon-green disabled:opacity-40"
+              >
+                <Check size={34} />
+              </button>
             </div>
           ))}
         </div>
-      )}
+      ))}
       <Modal open={disputing !== null} onClose={() => setDisputing(null)} title="Wrong count" maxWidth="max-w-sm">
-        <div className="space-y-4">
-          <p className="text-sm text-slate-300">
-            {disputing && `${STAGE_LABELS[disputing.stage]} entered ${disputing.quantity} pieces. It goes back to them to correct.`}
-          </p>
-          <div>
-            <label className="label-field" htmlFor="dispute-note">What is wrong?</label>
-            <input id="dispute-note" className="input-field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. I counted 95" />
+        {disputing && (
+          <div className="space-y-5">
+            <div className="flex items-center justify-center gap-4">
+              <CategoryIcon name={categoryName(disputing.category_id)} size={56} />
+              <span className="text-4xl font-bold text-slate-500 line-through">{disputing.quantity}</span>
+            </div>
+            <div>
+              <p className="mb-2 text-center text-lg font-bold text-white">How many did you count?</p>
+              <NumberBox label="Pieces you counted" value={counted} onChange={setCounted} tone="red" />
+            </div>
+            <button
+              className="btn-primary w-full py-4 text-lg"
+              disabled={counted.trim() === '' || Number(counted) < 0 || Number(counted) === disputing.quantity || busyId !== null}
+              onClick={() => decide(disputing, false)}
+            >
+              Send back
+            </button>
           </div>
-          <button className="btn-primary w-full" disabled={!note.trim() || busyId !== null} onClick={() => disputing && decide(disputing, false)}>
-            Send back
-          </button>
-        </div>
+        )}
       </Modal>
-    </section>
+    </div>
   )
 }
