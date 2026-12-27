@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useProduction } from '@/context/ProductionContext'
 import { useToast } from '@/context/ToastContext'
-import { STAGE_LABELS, BILL_STAGES } from '@/lib/production'
+import { STAGE_LABELS, BILL_STAGES, SIZE_LISTS } from '@/lib/production'
 import { errorMessage } from '@/lib/utils'
 
 export function RatesPanel() {
@@ -10,6 +10,7 @@ export function RatesPanel() {
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [applyToUnbilled, setApplyToUnbilled] = useState(false)
   const [newCategory, setNewCategory] = useState('')
+  const [newSizes, setNewSizes] = useState<keyof typeof SIZE_LISTS>('men')
   const [busy, setBusy] = useState(false)
 
   const saved = new Map(rates.map((r) => [`${r.category_id}-${r.stage}`, String(Number(r.rate))]))
@@ -44,7 +45,7 @@ export function RatesPanel() {
 
   return (
     <div className="space-y-6">
-      <p className="text-sm text-slate-400">Rs per piece. Department logins never see these. A new rate counts for work entered after you save it.</p>
+      <p className="text-sm text-slate-400">Rs per piece. Stitching, clipping and quality are paid for the pieces quality passes. Only you can see or change this table; stitching and quality see the payment it makes for each team. A new rate counts for work entered after you save it.</p>
       <div className="card overflow-x-auto p-0">
         <table className="w-full min-w-[560px] text-sm">
           <thead>
@@ -88,10 +89,14 @@ export function RatesPanel() {
         className="flex gap-3"
         onSubmit={(e) => {
           e.preventDefault()
-          if (newCategory.trim()) act(async () => { await addCategory(newCategory.trim()); setNewCategory('') }, 'Category added.')
+          if (newCategory.trim()) act(async () => { await addCategory(newCategory.trim(), SIZE_LISTS[newSizes]); setNewCategory('') }, 'Category added.')
         }}
       >
         <input className="input-field" aria-label="New category name" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="Add another category" />
+        <select className="input-field w-auto" aria-label="Sizes" value={newSizes} onChange={(e) => setNewSizes(e.target.value as keyof typeof SIZE_LISTS)}>
+          <option value="men">Men's sizes</option>
+          <option value="kids">Kids' sizes</option>
+        </select>
         <button className="btn-secondary shrink-0" disabled={busy || !newCategory.trim()}>Add</button>
       </form>
     </div>

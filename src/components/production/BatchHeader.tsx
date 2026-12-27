@@ -1,18 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Flame, Users } from 'lucide-react'
+import { Flame } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { Modal } from '@/components/ui/Modal'
-import { batchName, type ProductionBatch } from '@/lib/production'
-import { formatDate } from '@/lib/utils'
+import { useProduction } from '@/context/ProductionContext'
+import { CategoryIcon } from './CategoryIcon'
+import { batchName, COLOURS, type ProductionBatch } from '@/lib/production'
+import { classNames, formatDate } from '@/lib/utils'
 
 const urlCache = new Map<string, string>()
 
-function BatchPicture({ path, title }: { path: string; title: string }) {
-  const [url, setUrl] = useState(urlCache.get(path) ?? null)
-  const [open, setOpen] = useState(false)
+/** The team's photo; without one, the drawing of what is being made (a flame for urgent work). */
+export function BatchPicture({ batch, className }: { batch: ProductionBatch; className: string }) {
+  const { entriesByBatch, categoryName } = useProduction()
+  const path = batch.picture_path
+  const [url, setUrl] = useState<string | null>(null)
 
   useEffect(() => {
-    if (urlCache.has(path)) return
+    if (!path) return
+    const cached = urlCache.get(path)
+    if (cached) return setUrl(cached)
     let active = true
     supabase.storage
       .from('production-pictures')
@@ -27,36 +32,37 @@ function BatchPicture({ path, title }: { path: string; title: string }) {
     }
   }, [path])
 
-  if (!url) return <div className="h-24 w-24 shrink-0 rounded-2xl bg-white/5" />
+  if (path && url) return <img src={url} alt={batchName(batch)} loading="lazy" className={classNames('object-cover', className)} />
+  const first = entriesByBatch.get(batch.id)?.at(-1)
   return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={`Open picture of ${title}`} className="shrink-0">
-        <img src={url} alt={title} loading="lazy" className="h-24 w-24 rounded-2xl object-cover" />
-      </button>
-      <Modal open={open} onClose={() => setOpen(false)} title={title}>
-        <img src={url} alt={title} className="w-full rounded-xl" />
-      </Modal>
-    </>
+    <div className={classNames('flex items-center justify-center', batch.batch_type === 'urgent' ? 'bg-neon-red/10 text-neon-red' : 'bg-white/5', className)}>
+      {batch.batch_type === 'urgent' ? <Flame className="h-1/2 w-1/2" /> : !path && first && <CategoryIcon name={categoryName(first.category_id)} size={56} />}
+    </div>
   )
 }
 
+export function ColourDot({ colour }: { colour: string }) {
+  return <span className="inline-block h-4 w-4 shrink-0 rounded-full border border-white/40" style={{ background: COLOURS[colour] ?? 'transparent' }} aria-hidden />
+}
+
+/** What the batch is made of, e.g. "Men's T-Shirt". */
+export function useArticle(batch: ProductionBatch): string {
+  const { entriesByBatch, categoryName } = useProduction()
+  return [...new Set((entriesByBatch.get(batch.id) ?? []).map((e) => e.category_id))].map(categoryName).join(', ')
+}
+
 export function BatchHeader({ batch }: { batch: ProductionBatch }) {
-  const name = batchName(batch)
+  const article = useArticle(batch)
+  const urgent = batch.batch_type === 'urgent'
   return (
     <div className="flex min-w-0 items-center gap-3">
-      {batch.picture_path ? (
-        <BatchPicture path={batch.picture_path} title={name} />
-      ) : (
-        <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl ${batch.batch_type === 'urgent' ? 'bg-neon-red/10 text-neon-red' : 'bg-white/5 text-slate-500'}`}>
-          {batch.batch_type === 'urgent' ? <Flame size={34} /> : <Users size={30} />}
-        </div>
-      )}
+      <BatchPicture batch={batch} className="h-16 w-16 shrink-0 rounded-2xl" />
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={`text-2xl font-bold ${batch.batch_type === 'urgent' ? 'text-neon-red' : 'text-white'}`}>{name}</span>
-        </div>
-        <p className="mt-1 text-sm text-slate-400">{formatDate(batch.cut_date)}</p>
-        {batch.notes && <p className="mt-0.5 break-words text-xs text-slate-400">{batch.notes}</p>}
+        <p className={`text-2xl font-bold ${urgent ? 'text-neon-red' : 'text-white'}`}>{batchName(batch)}</p>
+        <p className="flex items-center gap-2 text-sm text-slate-400">
+          {batch.colour && <ColourDot colour={batch.colour} />}
+          {urgent ? formatDate(batch.cut_date) : [article, batch.colour].filter(Boolean).join(' · ')}
+        </p>
       </div>
     </div>
   )

@@ -4,10 +4,12 @@ import { compressImage } from '@/lib/invoiceStorage'
 import { errorMessage } from '@/lib/utils'
 import type {
   BillStage,
+  EntryRates,
   ProductionBatch,
   ProductionBill,
   ProductionCategory,
   ProductionEntry,
+  ProductionPayment,
   ProductionRate,
   ProductionRole,
   ProductionStage,
@@ -15,14 +17,20 @@ import type {
 
 export interface PieceInput {
   category_id: number
+  size: string | null
   quantity: number
   rejected?: number
   missing?: number
+  /** Held pieces that quality adds back. */
+  recovered?: boolean
 }
 
 interface NewBatch {
   type: ProductionBatch['batch_type']
+  startStage: ProductionBatch['start_stage']
+  /** Only the owner chooses a number; otherwise the next one is used. */
   teamNumber: number | null
+  colour: string | null
   picture: File | null
   notes: string
   cutDate: string
@@ -38,15 +46,20 @@ interface ProductionContextValue {
   entries: ProductionEntry[]
   entriesByBatch: Map<number, ProductionEntry[]>
   rates: ProductionRate[]
-  entryRates: Map<number, number>
+  entryRates: EntryRates
+  payments: ProductionPayment[]
   bills: ProductionBill[]
   categoryName: (id: number) => string
   refresh: () => Promise<void>
-  createBatch: (input: NewBatch) => Promise<void>
+  /** Returns the id of the batch the pieces went into. */
+  createBatch: (input: NewBatch) => Promise<number>
   addPieces: (batchId: number, stage: ProductionStage, date: string, items: PieceInput[]) => Promise<void>
-  verifyEntry: (id: number, ok: boolean, note?: string) => Promise<void>
+  receivePieces: (batchId: number, items: { id: number; counted: number }[]) => Promise<void>
+  completeTeam: (batchId: number, complete: boolean) => Promise<void>
+  setPicture: (batchId: number, picture: File) => Promise<void>
+  authorisePayment: (batchId: number, pieces: number) => Promise<void>
   changeEntry: (id: number, quantity: number, rejected: number, missing: number) => Promise<void>
-  addCategory: (name: string) => Promise<void>
+  addCategory: (name: string, sizes: string[]) => Promise<void>
   saveRates: (set: { category_id: number; stage: BillStage; rate: number }[], cleared: { category_id: number; stage: BillStage }[], applyToUnbilled: boolean) => Promise<void>
   createBill: (cutoff: string) => Promise<void>
   deleteBill: (id: number) => Promise<void>
@@ -73,27 +86,32 @@ export function ProductionProvider({ role, children }: { role: ProductionRole; c
   const [batches, setBatches] = useState<ProductionBatch[]>([])
   const [entries, setEntries] = useState<ProductionEntry[]>([])
   const [rates, setRates] = useState<ProductionRate[]>([])
-  const [entryRates, setEntryRates] = useState<Map<number, number>>(new Map())
+  const [entryRates, setEntryRates] = useState<EntryRates>(new Map())
+  const [payments, setPayments] = useState<ProductionPayment[]>([])
   const [bills, setBills] = useState<ProductionBill[]>([])
 
   const refresh = useCallback(async () => {
     try {
       const isOwner = role === 'owner'
-      const [c, b, e, r, er, bl] = await Promise.all([
+      const [c, b, e, r, er, bl, pay] = await Promise.all([
         fetchAll<ProductionCategory>((f, t) => supabase.from('production_categories').select('*').order('sort_order').order('id').range(f, t)),
         fetchAll<ProductionBatch>((f, t) => supabase.from('production_batches').select('*').order('id', { ascending: false }).range(f, t)),
         fetchAll<ProductionEntry>((f, t) => supabase.from('production_entries').select('*').order('id', { ascending: false }).range(f, t)),
         isOwner ? fetchAll<ProductionRate>((f, t) => supabase.from('production_rates').select('*').order('category_id').order('stage').range(f, t)) : [],
         isOwner
-          ? fetchAll<{ entry_id: number; rate: number }>((f, t) => supabase.from('production_entry_rates').select('*').order('entry_id').range(f, t))
+          ? fetchAll<{ entry_id: number; stage: BillStage; rate: number }>((f, t) => supabase.from('production_entry_rates').select('*').order('entry_id').order('stage').range(f, t))
           : [],
         isOwner ? fetchAll<ProductionBill>((f, t) => supabase.from('production_bills').select('*').order('id', { ascending: false }).range(f, t)) : [],
+        isOwner || role === 'stitching_head' || role === 'quality_head' ? fetchAll<ProductionPayment>((f, t) => supabase.rpc('production_payments').range(f, t)) : [],
       ])
       setCategories(c)
       setBatches(b)
       setEntries(e)
       setRates(r)
-      setEntryRates(new Map<number, number>(er.map((x): [number, number] => [x.entry_id, Number(x.rate)])))
+      const frozen: EntryRates = new Map()
+      for (const x of er) frozen.set(x.entry_id, { ...frozen.get(x.entry_id), [x.stage]: Number(x.rate) })
+      setEntryRates(frozen)
+      setPayments(pay)
       setBills(bl)
       setError(null)
     } catch (err) {
@@ -123,6 +141,14 @@ export function ProductionProvider({ role, children }: { role: ProductionRole; c
     return map
   }, [entries])
 
+  async function uploadPicture(picture: File): Promise<string> {
+    const file = await compressImage(picture)
+    const path = `${crypto.randomUUID()}.${file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'}`
+    const { error: upErr } = await supabase.storage.from('production-pictures').upload(path, file, { contentType: file.type })
+    if (upErr) throw new Error(`Picture upload failed: ${upErr.message}`)
+    return path
+  }
+
   async function run(request: PromiseLike<{ error: unknown }>) {
     const { error: err } = await request
     if (err) throw err
@@ -140,34 +166,35 @@ export function ProductionProvider({ role, children }: { role: ProductionRole; c
     rates,
     entryRates,
     bills,
+    payments,
     categoryName: (id) => categories.find((c) => c.id === id)?.name ?? '—',
     refresh,
-    createBatch: async ({ type, teamNumber, picture, notes, cutDate, items }) => {
-      let picturePath: string | null = null
-      if (picture) {
-        const file = await compressImage(picture)
-        picturePath = `${crypto.randomUUID()}.${file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'}`
-        const { error: upErr } = await supabase.storage.from('production-pictures').upload(picturePath, file, { contentType: file.type })
-        if (upErr) throw new Error(`Picture upload failed: ${upErr.message}`)
-      }
-      await run(
-        supabase.rpc('create_production_batch', {
-          p_type: type,
-          p_team_number: teamNumber,
-          p_picture_path: picturePath,
-          p_notes: notes,
-          p_cut_date: cutDate,
-          p_items: items as never,
-        })
-      )
+    createBatch: async ({ type, startStage, teamNumber, colour, picture, notes, cutDate, items }) => {
+      const picturePath = picture ? await uploadPicture(picture) : null
+      const { data, error: err } = await supabase.rpc('create_production_batch', {
+        p_type: type,
+        p_start_stage: startStage,
+        p_colour: colour,
+        p_picture_path: picturePath,
+        p_notes: notes,
+        p_cut_date: cutDate,
+        p_items: items as never,
+        p_team_number: teamNumber,
+      })
+      if (err) throw err
+      await refresh()
+      return data
     },
     addPieces: (batchId, stage, date, items) =>
       run(supabase.rpc('add_production_entries', { p_batch_id: batchId, p_stage: stage, p_entry_date: date, p_items: items as never })),
-    verifyEntry: (id, ok, note) => run(supabase.rpc('verify_production_entry', { p_entry_id: id, p_ok: ok, p_note: note ?? null })),
+    receivePieces: (batchId, items) => run(supabase.rpc('receive_production_entries', { p_batch_id: batchId, p_items: items as never })),
+    completeTeam: (batchId, complete) => run(supabase.rpc('complete_production_team', { p_batch_id: batchId, p_complete: complete })),
+    setPicture: async (batchId, picture) => run(supabase.rpc('set_production_picture', { p_batch_id: batchId, p_picture_path: await uploadPicture(picture) })),
+    authorisePayment: (batchId, pieces) => run(supabase.rpc('authorise_production_payment', { p_batch_id: batchId, p_pieces: pieces })),
     changeEntry: (id, quantity, rejected, missing) =>
       run(supabase.rpc('change_production_entry', { p_entry_id: id, p_quantity: quantity, p_rejected: rejected, p_missing: missing })),
-    addCategory: (name) =>
-      run(supabase.from('production_categories').insert({ name, sort_order: Math.max(0, ...categories.map((c) => c.sort_order)) + 1 })),
+    addCategory: (name, sizes) =>
+      run(supabase.from('production_categories').insert({ name, sizes, sort_order: Math.max(0, ...categories.map((c) => c.sort_order)) + 1 })),
     saveRates: async (set, cleared, applyToUnbilled) => {
       for (const c of cleared) {
         const { error: delErr } = await supabase.from('production_rates').delete().eq('category_id', c.category_id).eq('stage', c.stage)

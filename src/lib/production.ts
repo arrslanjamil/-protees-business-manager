@@ -7,6 +7,7 @@ export type ProductionEntry = Tables['production_entries']['Row']
 export type ProductionCategory = Tables['production_categories']['Row']
 export type ProductionRate = Tables['production_rates']['Row']
 export type ProductionBill = Tables['production_bills']['Row']
+export type ProductionPayment = Database['public']['Functions']['production_payments']['Returns'][number]
 export type ProductionStage = ProductionEntry['stage']
 export type BillStage = ProductionRate['stage']
 /** 'owner' is anyone who signs in to the Business Manager itself. */
@@ -35,30 +36,110 @@ export function canEnter(role: ProductionRole, stage: ProductionStage): boolean 
 export function canVerify(role: ProductionRole, stage: ProductionStage): boolean {
   if (role === 'owner') return true
   if (role === 'stitching_head') return stage === 'cutting'
-  if (role === 'quality_head') return stage === 'stitching' || stage === 'clipping'
+  if (role === 'quality_head') return stage === 'clipping'
   return role === 'store_manager' && stage === 'quality'
 }
 
-export function batchName(batch: ProductionBatch): string {
-  return batch.batch_type === 'team' ? `Team ${batch.team_number}` : `Urgent #${batch.id}`
+/** What each department counts in before it starts. Cutting and clipping just start working. */
+export const RECEIVES: Partial<Record<ProductionStage | 'warehouse', ProductionStage>> = { stitching: 'cutting', quality: 'clipping', warehouse: 'quality' }
+
+/** As sold on protees.pk and littlepeanuts.pk. Each category keeps its own list. */
+export const SIZE_LISTS = {
+  men: ['S', 'M', 'L', 'XL', 'XXL'],
+  kids: ['2Y', '3Y', '4Y', '5-6Y', '7-8Y', '9-10Y', '11-12Y', '13-14Y', '15-16Y'],
 }
 
-/** Pieces each category still has waiting for `stage` in one batch. */
-export function availableFor(batchEntries: ProductionEntry[], stage: ProductionStage): Map<number, number> {
-  const left = new Map<number, number>()
-  const previous = STAGES[STAGES.indexOf(stage) - 1]
-  if (!previous) return left
-  for (const e of batchEntries) {
-    // Cutting's own count confirms sublimation, and stitching and clipping share a login: neither waits.
-    if (e.stage === previous && (e.status === 'verified' || stage === 'cutting' || stage === 'clipping')) {
-      left.set(e.category_id, (left.get(e.category_id) ?? 0) + e.quantity)
-    } else if (e.stage === stage) {
-      left.set(e.category_id, (left.get(e.category_id) ?? 0) - e.quantity - e.rejected - e.missing)
-    }
-  }
-  for (const [id, qty] of left) if (qty <= 0) left.delete(id)
-  return left
+export const COLOURS: Record<string, string> = {
+  Black: '#111111', White: '#ffffff', Grey: '#9ca3af', Navy: '#1e2a5a', Blue: '#2563eb', 'Sky Blue': '#7dd3fc',
+  Red: '#dc2626', Maroon: '#6b1220', Pink: '#f472b6', Purple: '#7c3aed', Green: '#16a34a', Olive: '#5c6130',
+  Yellow: '#facc15', Orange: '#f97316', Brown: '#78431f', Skin: '#e3c9a4',
 }
+
+export function batchName(batch: ProductionBatch): string {
+  if (batch.batch_type === 'team') return `Team ${batch.team_number}`
+  return `Urgent ${new Date(`${batch.cut_date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+}
+
+/** A count for one category, and one size of it when the work is a team. */
+export interface Piece {
+  category_id: number
+  size: string | null
+  quantity: number
+}
+
+export const pieceKey = (p: { category_id: number; size: string | null }) => `${p.category_id}|${p.size ?? ''}`
+export const sumPieces = (pieces: { quantity: number }[]) => pieces.reduce((sum, p) => sum + p.quantity, 0)
+
+/** Adds up `count` per category and size, in the order of the size chart, leaving out what comes to nothing. */
+export function countPieces(entries: ProductionEntry[], categories: ProductionCategory[], count: (e: ProductionEntry) => number): Piece[] {
+  const map = new Map<string, Piece>()
+  for (const e of entries) {
+    const key = pieceKey(e)
+    const piece = map.get(key) ?? { category_id: e.category_id, size: e.size, quantity: 0 }
+    piece.quantity += count(e)
+    map.set(key, piece)
+  }
+  const place = (p: Piece) => {
+    const i = categories.findIndex((c) => c.id === p.category_id)
+    return i * 100 + (p.size ? (categories[i]?.sizes.indexOf(p.size) ?? 0) : 0)
+  }
+  return [...map.values()].filter((p) => p.quantity > 0).sort((a, b) => place(a) - place(b))
+}
+
+/** Pieces waiting for `stage` in one batch. */
+export function availableFor(batch: ProductionBatch, entries: ProductionEntry[], categories: ProductionCategory[], stage: ProductionStage): Piece[] {
+  const previous = STAGES[STAGES.indexOf(stage) - 1]
+  if (!previous || (stage === 'cutting' && batch.completed_at)) return []
+  return countPieces(entries, categories, (e) => {
+    // Cutting's own count confirms sublimation, and stitching and clipping share a login: neither waits.
+    if (e.stage === previous) return e.status === 'verified' || stage === 'cutting' || stage === 'clipping' ? e.quantity : 0
+    return e.stage === stage && !e.recovered ? -(e.quantity + e.rejected + e.missing) : 0
+  })
+}
+
+/** Rejected or held after cutting and not added back yet. Only quality can add them back. */
+export function heldPieces(entries: ProductionEntry[], categories: ProductionCategory[]): Piece[] {
+  return countPieces(entries, categories, (e) =>
+    e.recovered ? -e.quantity : e.stage === 'sublimation' || e.stage === 'cutting' ? 0 : e.rejected + e.missing
+  )
+}
+
+/** Entries the receiving department still has to count. A team only reaches stitching once cutting completes it. */
+export function toReceive(batch: ProductionBatch, entries: ProductionEntry[], from: ProductionStage | undefined): ProductionEntry[] {
+  if (!from || (from === 'cutting' && batch.batch_type === 'team' && !batch.completed_at)) return []
+  return entries.filter((e) => e.stage === from && e.status === 'pending' && e.quantity > 0).sort((x, y) => x.id - y.id)
+}
+
+export interface FlowRow extends Piece {
+  /** Pieces that came out of each department; `quantity` is what the batch started with. */
+  out: Record<ProductionStage | 'warehouse', number>
+  remaining: number
+}
+
+/** How far every size has come, and how many of the started pieces are not made. */
+export function batchFlow(batch: ProductionBatch, entries: ProductionEntry[], categories: ProductionCategory[]): FlowRow[] {
+  return countPieces(entries, categories, (e) => (e.stage === batch.start_stage ? e.quantity : 0)).map((piece) => {
+    const own = entries.filter((e) => pieceKey(e) === pieceKey(piece))
+    const at = (stage: ProductionStage, only: (e: ProductionEntry) => boolean = () => true) => sumPieces(own.filter((e) => e.stage === stage && only(e)))
+    const out = {
+      sublimation: at('sublimation'),
+      cutting: at('cutting'),
+      stitching: at('stitching'),
+      clipping: at('clipping'),
+      quality: at('quality'),
+      warehouse: at('quality', (e) => e.status === 'verified'),
+    }
+    return { ...piece, out, remaining: piece.quantity - out.quality }
+  })
+}
+
+/** What goes into a bill: received cutting, and quality's pieces once the payment is authorised. */
+export function isPayable(e: ProductionEntry): boolean {
+  if (e.quantity === 0) return false
+  return e.stage === 'cutting' ? e.status === 'verified' : e.stage === 'quality' && e.authorised_at !== null && e.status !== 'disputed'
+}
+
+export type EntryRates = Map<number, Partial<Record<BillStage, number>>>
 
 export interface BillLine {
   stage: BillStage
@@ -76,16 +157,19 @@ export interface BillSummary {
   missingRates: boolean
 }
 
-export function summariseBill(entries: ProductionEntry[], entryRates: Map<number, number>): BillSummary {
+/** Stitching and clipping are paid for the pieces quality passed. */
+export function summariseBill(entries: ProductionEntry[], entryRates: EntryRates): BillSummary {
   const lines = new Map<string, BillLine>()
   for (const e of entries) {
-    if (e.stage === 'sublimation') continue
-    const rate = entryRates.get(e.id) ?? null
-    const key = `${e.stage}-${e.category_id}-${rate}`
-    const line = lines.get(key) ?? { stage: e.stage, categoryId: e.category_id, rate, pieces: 0, amount: 0 }
-    line.pieces += e.quantity
-    line.amount += e.quantity * (rate ?? 0)
-    lines.set(key, line)
+    const stages: BillStage[] = e.stage === 'cutting' ? ['cutting'] : e.stage === 'quality' ? ['stitching', 'clipping', 'quality'] : []
+    for (const stage of stages) {
+      const rate = entryRates.get(e.id)?.[stage] ?? null
+      const key = `${stage}-${e.category_id}-${rate}`
+      const line = lines.get(key) ?? { stage, categoryId: e.category_id, rate, pieces: 0, amount: 0 }
+      line.pieces += e.quantity
+      line.amount += e.quantity * (rate ?? 0)
+      lines.set(key, line)
+    }
   }
   const list = [...lines.values()].sort(
     (a, b) => BILL_STAGES.indexOf(a.stage) - BILL_STAGES.indexOf(b.stage) || a.categoryId - b.categoryId || (a.rate ?? 0) - (b.rate ?? 0)

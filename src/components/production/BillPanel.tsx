@@ -4,7 +4,7 @@ import { Trash2, Wallet } from 'lucide-react'
 import { useProduction } from '@/context/ProductionContext'
 import { useToast } from '@/context/ToastContext'
 import { Badge } from '@/components/ui/Badge'
-import { BILL_STAGES, lastFriday, STAGE_LABELS, summariseBill, type BillSummary } from '@/lib/production'
+import { BILL_STAGES, isPayable, lastFriday, STAGE_LABELS, summariseBill, type BillSummary } from '@/lib/production'
 import { errorMessage, formatCurrency, formatDate } from '@/lib/utils'
 
 function BillTable({ summary }: { summary: BillSummary }) {
@@ -46,9 +46,9 @@ export function BillPanel() {
   const [openBill, setOpenBill] = useState<number | null>(null)
 
   const isFriday = cutoff !== '' && new Date(`${cutoff}T12:00:00`).getDay() === 5
-  const unbilled = useMemo(() => entries.filter((e) => e.bill_id === null && e.stage !== 'sublimation' && e.entry_date <= cutoff), [entries, cutoff])
-  const summary = useMemo(() => summariseBill(unbilled.filter((e) => e.status === 'verified'), entryRates), [unbilled, entryRates])
-  const unconfirmed = unbilled.filter((e) => e.status !== 'verified').reduce((sum, e) => sum + e.quantity, 0)
+  const unbilled = useMemo(() => entries.filter((e) => e.bill_id === null && (e.stage === 'cutting' || e.stage === 'quality') && e.entry_date <= cutoff), [entries, cutoff])
+  const summary = useMemo(() => summariseBill(unbilled.filter(isPayable), entryRates), [unbilled, entryRates])
+  const unconfirmed = unbilled.filter((e) => !isPayable(e)).reduce((sum, e) => sum + e.quantity, 0)
 
   async function act(action: () => Promise<void>, done: string) {
     setBusy(true)
@@ -70,16 +70,16 @@ export function BillPanel() {
             <label className="label-field" htmlFor="bill-cutoff">Work done up to Friday</label>
             <input id="bill-cutoff" type="date" className="input-field" value={cutoff} onChange={(e) => setCutoff(e.target.value)} />
           </div>
-          <p className="text-xs text-slate-500">Paid on Saturday. Only confirmed pieces that are not in an earlier bill.</p>
+          <p className="text-xs text-slate-500">Paid on Saturday. Cutting is paid once stitching has received it; stitching, clipping and quality once quality authorises the payment.</p>
         </div>
         {!isFriday && <p className="text-xs text-neon-red">Choose a Friday.</p>}
         {unconfirmed > 0 && (
           <p className="rounded-xl border border-neon-amber/30 bg-neon-amber/5 px-3 py-2 text-xs text-neon-amber">
-            {unconfirmed} pieces are not confirmed yet, so they are not in this bill. They go into the next bill once confirmed.
+            {unconfirmed} pieces are not received or authorised yet, so they are not in this bill. They go into the next one.
           </p>
         )}
         {summary.pieces === 0 ? (
-          <p className="text-sm text-slate-500">No confirmed pieces to bill up to this date.</p>
+          <p className="text-sm text-slate-500">Nothing to pay up to this date yet.</p>
         ) : (
           <>
             <BillTable summary={summary} />

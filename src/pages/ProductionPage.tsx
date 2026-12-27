@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Loader2, RefreshCw } from 'lucide-react'
 import { ProductionProvider, useProduction } from '@/context/ProductionContext'
 import { BillPanel } from '@/components/production/BillPanel'
 import { LoginsPanel } from '@/components/production/LoginsPanel'
 import { OverviewPanel } from '@/components/production/OverviewPanel'
+import { PaymentsPanel } from '@/components/production/PaymentsPanel'
 import { RatesPanel } from '@/components/production/RatesPanel'
 import { StagePanel } from '@/components/production/StagePanel'
 import { WarehousePanel } from '@/components/production/WarehousePanel'
@@ -18,6 +19,7 @@ const TABS = [
   { key: 'clipping', label: 'Clipping', render: () => <StagePanel key="clipping" stage="clipping" /> },
   { key: 'quality', label: 'Quality', render: () => <StagePanel key="quality" stage="quality" /> },
   { key: 'warehouse', label: 'Warehouse', render: () => <WarehousePanel /> },
+  { key: 'payments', label: 'Payments', render: () => <PaymentsPanel view="owner" /> },
   { key: 'bill', label: 'Weekly Bill', render: () => <BillPanel /> },
   { key: 'rates', label: 'Rates', render: () => <RatesPanel /> },
   { key: 'logins', label: 'Logins', render: () => <LoginsPanel /> },
@@ -26,6 +28,7 @@ const TABS = [
 function ProductionContent() {
   const { loading, error, refresh } = useProduction()
   const [tab, setTab] = useState('overview')
+  const [, setParams] = useSearchParams()
 
   return (
     <div className="space-y-6">
@@ -43,7 +46,7 @@ function ProductionContent() {
           <button
             key={t.key}
             type="button"
-            onClick={() => setTab(t.key)}
+            onClick={() => { setTab(t.key); setParams({}, { replace: true }) }}
             className={classNames(
               'shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold transition',
               tab === t.key ? 'border-neon-cyan/50 bg-neon-cyan/10 text-neon-cyan' : 'border-white/10 bg-base-900/60 text-slate-400 hover:text-slate-200'

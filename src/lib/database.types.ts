@@ -1633,6 +1633,10 @@ export type Database = {
           created_by: string | null
           created_by_name: string | null
           created_at: string
+          start_stage: 'sublimation' | 'cutting'
+          colour: string | null
+          completed_at: string | null
+          completed_by_name: string | null
         }
         Insert: {
           id?: number
@@ -1644,6 +1648,10 @@ export type Database = {
           created_by?: string | null
           created_by_name?: string | null
           created_at?: string
+          start_stage?: 'sublimation' | 'cutting'
+          colour?: string | null
+          completed_at?: string | null
+          completed_by_name?: string | null
         }
         Update: {
           id?: number
@@ -1655,6 +1663,10 @@ export type Database = {
           created_by?: string | null
           created_by_name?: string | null
           created_at?: string
+          start_stage?: 'sublimation' | 'cutting'
+          colour?: string | null
+          completed_at?: string | null
+          completed_by_name?: string | null
         }
         Relationships: []
       }
@@ -1698,6 +1710,7 @@ export type Database = {
           sort_order: number
           is_active: boolean
           created_at: string
+          sizes: string[]
         }
         Insert: {
           id?: number
@@ -1705,6 +1718,7 @@ export type Database = {
           sort_order?: number
           is_active?: boolean
           created_at?: string
+          sizes?: string[]
         }
         Update: {
           id?: number
@@ -1712,6 +1726,7 @@ export type Database = {
           sort_order?: number
           is_active?: boolean
           created_at?: string
+          sizes?: string[]
         }
         Relationships: []
       }
@@ -1733,6 +1748,10 @@ export type Database = {
           verified_by_name: string | null
           verified_at: string | null
           bill_id: number | null
+          size: string | null
+          recovered: boolean
+          authorised_at: string | null
+          authorised_by_name: string | null
         }
         Insert: {
           id?: number
@@ -1751,6 +1770,10 @@ export type Database = {
           verified_by_name?: string | null
           verified_at?: string | null
           bill_id?: number | null
+          size?: string | null
+          recovered?: boolean
+          authorised_at?: string | null
+          authorised_by_name?: string | null
         }
         Update: {
           id?: number
@@ -1769,20 +1792,27 @@ export type Database = {
           verified_by_name?: string | null
           verified_at?: string | null
           bill_id?: number | null
+          size?: string | null
+          recovered?: boolean
+          authorised_at?: string | null
+          authorised_by_name?: string | null
         }
         Relationships: []
       }
       production_entry_rates: {
         Row: {
           entry_id: number
+          stage: 'cutting' | 'stitching' | 'clipping' | 'quality'
           rate: number
         }
         Insert: {
           entry_id: number
+          stage: 'cutting' | 'stitching' | 'clipping' | 'quality'
           rate: number
         }
         Update: {
           entry_id?: number
+          stage?: 'cutting' | 'stitching' | 'clipping' | 'quality'
           rate?: number
         }
         Relationships: []
@@ -2642,11 +2672,29 @@ export type Database = {
       is_app_user: { Args: never; Returns: boolean }
       resolve_login_email: { Args: { p_username: string }; Returns: string }
       create_production_batch: {
-        Args: { p_type: string; p_team_number: number | null; p_picture_path: string | null; p_notes: string | null; p_cut_date: string; p_items: Json }
+        Args: { p_type: string; p_start_stage: string; p_colour: string | null; p_picture_path: string | null; p_notes: string | null; p_cut_date: string; p_items: Json; p_team_number?: number | null }
         Returns: number
       }
       add_production_entries: { Args: { p_batch_id: number; p_stage: string; p_entry_date: string; p_items: Json }; Returns: undefined }
-      verify_production_entry: { Args: { p_entry_id: number; p_ok: boolean; p_note?: string | null }; Returns: undefined }
+      receive_production_entries: { Args: { p_batch_id: number; p_items: Json }; Returns: undefined }
+      complete_production_team: { Args: { p_batch_id: number; p_complete?: boolean }; Returns: undefined }
+      set_production_picture: { Args: { p_batch_id: number; p_picture_path: string }; Returns: undefined }
+      authorise_production_payment: { Args: { p_batch_id: number; p_pieces: number }; Returns: undefined }
+      production_payments: {
+        Args: never
+        Returns: {
+          batch_id: number
+          stitched: number
+          estimate: number
+          waiting_pieces: number
+          waiting_amount: number
+          authorised_pieces: number
+          authorised_amount: number
+          paid_amount: number
+          rates_missing: boolean
+          authorised_by_name: string | null
+        }[]
+      }
       change_production_entry: { Args: { p_entry_id: number; p_quantity: number; p_rejected?: number; p_missing?: number }; Returns: undefined }
       create_production_bill: { Args: { p_cutoff: string }; Returns: number }
       apply_production_rates_to_unbilled: { Args: never; Returns: undefined }

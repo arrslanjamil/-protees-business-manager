@@ -1,45 +1,66 @@
+import { useMemo } from 'react'
+import { Check, Flame, Users } from 'lucide-react'
 import { useProduction } from '@/context/ProductionContext'
-import { BatchHeader } from './BatchHeader'
-import type { ProductionEntry, ProductionStage } from '@/lib/production'
+import { useOpenTeam } from './StagePanel'
+import { TeamBoard, TileStatus } from './TeamBoard'
+import { TeamPage } from './TeamPage'
+import { batchFlow, sumPieces } from '@/lib/production'
+import { todayISO } from '@/lib/utils'
 
-const SHOWN = 50
+const SHOWN = 60
 
+/** The owner's view: how much was started, how much is made, and what is stuck in between. */
 export function OverviewPanel() {
-  const { batches, entriesByBatch } = useProduction()
-  if (batches.length === 0) return <p className="text-sm text-slate-500">Nothing cut yet. The first cutting entry shows up here.</p>
+  const { batches, entriesByBatch, categories } = useProduction()
+  const { openBatch, openTeam } = useOpenTeam()
+  const rows = useMemo(
+    () =>
+      batches.map((batch) => {
+        const flow = batchFlow(batch, entriesByBatch.get(batch.id) ?? [], categories)
+        return { batch, started: sumPieces(flow), left: flow.reduce((sum, r) => sum + r.remaining, 0) }
+      }),
+    [batches, entriesByBatch, categories]
+  )
 
-  const sum = (list: ProductionEntry[], stage: ProductionStage, pick: (e: ProductionEntry) => number = (e) => e.quantity) =>
-    list.filter((e) => e.stage === stage).reduce((total, e) => total + pick(e), 0)
+  if (openBatch) return <TeamPage key={openBatch.id} batch={openBatch} onBack={() => openTeam(null)} />
+  if (batches.length === 0) return <p className="text-sm text-slate-500">Nothing started yet. The first sublimation or cutting entry shows up here.</p>
+
+  const today = todayISO()
+  const groups = [
+    { label: 'Urgent today', icon: Flame, color: 'text-neon-red', rows: rows.filter((r) => r.batch.batch_type === 'urgent' && r.batch.cut_date === today) },
+    { label: 'Urgent, earlier days', icon: Flame, color: 'text-neon-amber', rows: rows.filter((r) => r.batch.batch_type === 'urgent' && r.batch.cut_date !== today && r.left > 0) },
+    { label: 'Teams not finished', icon: Users, color: 'text-neon-cyan', rows: rows.filter((r) => r.batch.batch_type === 'team' && r.left > 0) },
+  ]
 
   return (
-    <div className="space-y-3">
-      {batches.slice(0, SHOWN).map((batch) => {
-        const list = entriesByBatch.get(batch.id) ?? []
-        const cells: [string, number][] = [
-          ...(batch.batch_type === 'urgent' ? [['Printed', sum(list, 'sublimation')] as [string, number]] : []),
-          ['Cut', sum(list, 'cutting')],
-          ['Stitched', sum(list, 'stitching')],
-          ['Clipped', sum(list, 'clipping')],
-          ['Passed', sum(list, 'quality')],
-          ['Rejected', sum(list, 'quality', (e) => e.rejected)],
-          ['Warehouse', sum(list, 'quality', (e) => (e.status === 'verified' ? e.quantity : 0))],
-          ['Missing', list.reduce((total, e) => total + e.missing, 0)],
-        ]
-        return (
-          <div key={batch.id} className="card space-y-3">
-            <BatchHeader batch={batch} />
-            <div className="grid grid-cols-4 gap-2 text-center sm:grid-cols-8">
-              {cells.map(([label, qty]) => (
-                <div key={label} className="rounded-xl bg-white/[0.02] py-2">
-                  <p className="text-lg font-bold text-white">{qty}</p>
-                  <p className="text-[11px] text-slate-500">{label}</p>
-                </div>
-              ))}
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-3">
+        {groups.map(({ label, icon: Icon, color, rows: group }) => {
+          const started = group.reduce((sum, r) => sum + r.started, 0)
+          const left = group.reduce((sum, r) => sum + r.left, 0)
+          return (
+            <div key={label} className="card space-y-3">
+              <p className={`flex items-center gap-2 text-sm font-bold ${color}`}><Icon size={18} /> {label}</p>
+              <div className="grid grid-cols-3 text-center">
+                {[['Started', started, 'text-white'], ['Made', started - left, 'text-neon-green'], ['Left', left, left > 0 ? 'text-neon-red' : 'text-white']].map(([name, qty, tone]) => (
+                  <div key={name}>
+                    <p className={`text-2xl font-bold ${tone}`}>{qty}</p>
+                    <p className="text-xs text-slate-500">{name}</p>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        )
-      })}
-      {batches.length > SHOWN && <p className="text-center text-xs text-slate-500">Showing the latest {SHOWN} of {batches.length} batches.</p>}
+          )
+        })}
+      </div>
+      <TeamBoard
+        onOpen={openTeam}
+        tiles={rows.slice(0, SHOWN).map(({ batch, started, left }) => ({
+          batch,
+          status: left > 0 ? <TileStatus tone="red">{left} of {started} left</TileStatus> : <TileStatus tone="green"><Check size={20} /> {started} made</TileStatus>,
+        }))}
+      />
+      {rows.length > SHOWN && <p className="text-center text-xs text-slate-500">Showing the latest {SHOWN} of {rows.length}.</p>}
     </div>
   )
 }
