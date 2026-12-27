@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Check, ClipboardCheck, Clock, Flame, ListChecks, LockOpen, PackageOpen, PackageX, Pencil, Plus, Shirt, Users, Wallet, X } from 'lucide-react'
+import { Check, ClipboardCheck, Clock, Flame, ListChecks, LockOpen, PackageOpen, PackageSearch, PackageX, Pencil, Plus, Shirt, Users, Wallet, X } from 'lucide-react'
 import { useProduction } from '@/context/ProductionContext'
 import { CategoryIcon } from './CategoryIcon'
 import { EditEntryModal, isEditable, WrongCounts } from './EditEntryModal'
 import { TeamForm, UrgentForm } from './NewBatchForm'
 import { BigTabs, Empty, type BigTab } from './parts'
 import { PaymentsPanel } from './PaymentsPanel'
+import { ShortTeams } from './ShortPieces'
 import { TeamBoard, TileStatus, type Tile } from './TeamBoard'
 import { TeamPage } from './TeamPage'
 import { WorkCard } from './WorkCard'
-import { availableFor, batchName, canEnter, heldPieces, isClosed, RECEIVES, STAGE_LABELS, sumPieces, toReceive, type ProductionEntry, type ProductionStage } from '@/lib/production'
+import { availableFor, batchName, canEnter, heldPieces, isClosed, RECEIVES, STAGE_LABELS, shortPieces, sumPieces, toReceive, type ProductionEntry, type ProductionStage } from '@/lib/production'
 import { formatDate, todayISO } from '@/lib/utils'
 
 const RECENT = 40
@@ -58,6 +59,7 @@ function EntryList({ stage }: { stage: ProductionStage }) {
               {(e.rejected > 0 || e.missing > 0) && (
                 <p className="text-sm font-bold text-neon-red">{[e.rejected > 0 && `${e.rejected} rejected`, e.missing > 0 && `${e.missing} held`].filter(Boolean).join(' · ')}</p>
               )}
+              {e.remake && <p className="text-sm font-bold text-neon-green">Made again</p>}
               {e.recovered && <p className="text-sm font-bold text-neon-green">Held pieces added</p>}
             </div>
             <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${status.color}`} title={status.label} role="img" aria-label={status.label}>
@@ -93,7 +95,8 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
             batch,
             available: availableFor(batch, own, categories, stage),
             receive: sumPieces(toReceive(batch, own, RECEIVES[stage])),
-            held: sumPieces(heldPieces(own, categories)),
+            held: sumPieces(heldPieces(batch, own, categories)),
+            short: sumPieces(shortPieces(batch, own, categories)),
             done: sumPieces(own.filter((e) => e.stage === stage)),
             closed: batch.batch_type === 'team' && isClosed(batch, own, stage),
           }
@@ -101,7 +104,7 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
         .sort((a, b) => Number(b.batch.batch_type === 'urgent') - Number(a.batch.batch_type === 'urgent') || a.batch.id - b.batch.id),
     [batches, entriesByBatch, categories, stage]
   )
-  const todo = board.filter((r) => r.receive > 0 || r.available.length > 0)
+  const todo = board.filter((r) => r.receive > 0 || r.available.length > 0 || (stage === 'stitching' && r.short > 0))
   const urgentCuts = board.filter((r) => r.batch.batch_type === 'urgent' && r.available.length > 0)
   const openTeams = board.filter((r) => r.batch.batch_type === 'team' && !r.closed)
   const closedTeams = board.filter((r) => r.closed).reverse()
@@ -111,7 +114,7 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
   const payments: BigTab = { key: 'payments', label: 'Payments', icon: Wallet }
   const tabs: BigTab[] = {
     sublimation: [{ key: 'urgent-form', label: 'Urgent', icon: Flame }, { key: 'team-form', label: 'Team', icon: Users }, list],
-    cutting: [{ key: 'urgent', label: 'Urgent', icon: Flame, count: urgentCuts.length }, { key: 'teams', label: 'Teams', icon: Users, count: openTeams.length }, list],
+    cutting: [{ key: 'urgent', label: 'Urgent', icon: Flame, count: urgentCuts.length }, { key: 'teams', label: 'Teams', icon: Users, count: openTeams.length + board.filter((r) => r.short > 0).length }, list],
     stitching: [{ key: 'work', label: 'Work', icon: Shirt, count: todo.length }, payments, list],
     clipping: [{ key: 'work', label: 'Work', icon: Shirt, count: todo.length }, list],
     quality: [{ key: 'work', label: 'Work', icon: ClipboardCheck, count: todo.length }, { key: 'held', label: 'Held', icon: PackageX, count: held.length }, payments, list],
@@ -126,6 +129,7 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
       <>
         {r.receive > 0 && <TileStatus tone="amber"><PackageOpen size={20} /> Receive {r.receive}</TileStatus>}
         {r.available.length > 0 && <TileStatus tone="cyan"><Shirt size={20} /> {sumPieces(r.available)} to do</TileStatus>}
+        {stage === 'stitching' && r.short > 0 && <TileStatus tone="red"><PackageSearch size={20} /> {r.short} short</TileStatus>}
       </>
     ),
   }))
@@ -133,6 +137,7 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       {mayEnter && <WrongCounts entries={entries.filter((e) => e.stage === stage && e.status === 'disputed')} />}
+      {stage === 'cutting' && <ShortTeams onOpen={openTeam} />}
       <BigTabs tabs={tabs} active={tab} onChange={(key) => { setTab(key); setAdding(false) }} />
 
       {tab === 'urgent-form' && <UrgentForm key={formKey} onSaved={() => { setFormKey((k) => k + 1); setTab('list') }} />}

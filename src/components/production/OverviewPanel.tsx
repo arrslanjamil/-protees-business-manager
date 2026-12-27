@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
-import { Check, Flame, LockOpen, Users } from 'lucide-react'
+import { Check, Flame, LockOpen, PackageSearch, Users } from 'lucide-react'
 import { useProduction } from '@/context/ProductionContext'
 import { useOpenTeam } from './StagePanel'
 import { TeamBoard, TileStatus } from './TeamBoard'
 import { TeamPage } from './TeamPage'
-import { batchFlow, currentStage, STAGE_LABELS, sumPieces } from '@/lib/production'
+import { batchFlow, currentStage, shortPieces, STAGE_LABELS, sumPieces } from '@/lib/production'
 import { todayISO } from '@/lib/utils'
 
 const SHOWN = 60
@@ -18,7 +18,8 @@ export function OverviewPanel() {
       batches.map((batch) => {
         const flow = batchFlow(batch, entriesByBatch.get(batch.id) ?? [], categories)
         const stage = batch.batch_type === 'team' ? currentStage(batch, entriesByBatch.get(batch.id) ?? []) : null
-        return { batch, place: stage && (stage === 'warehouse' ? 'Warehouse' : STAGE_LABELS[stage]), started: sumPieces(flow), left: flow.reduce((sum, r) => sum + r.remaining, 0) }
+        const short = sumPieces(shortPieces(batch, entriesByBatch.get(batch.id) ?? [], categories))
+        return { batch, short, place: stage && (stage === 'warehouse' ? 'Warehouse' : STAGE_LABELS[stage]), started: sumPieces(flow), left: flow.reduce((sum, r) => sum + r.remaining, 0) }
       }),
     [batches, entriesByBatch, categories]
   )
@@ -56,11 +57,12 @@ export function OverviewPanel() {
       </div>
       <TeamBoard
         onOpen={openTeam}
-        tiles={rows.slice(0, SHOWN).map(({ batch, place, started, left }) => ({
+        tiles={rows.slice(0, SHOWN).map(({ batch, short, place, started, left }) => ({
           batch,
           status: (
             <>
               {place && <TileStatus tone="amber"><LockOpen size={18} /> In {place.toLowerCase()}</TileStatus>}
+              {short > 0 && <TileStatus tone="red"><PackageSearch size={18} /> {short} short</TileStatus>}
               {left > 0 ? <TileStatus tone="red">{left} of {started} left</TileStatus> : <TileStatus tone="green"><Check size={20} /> {started} made</TileStatus>}
             </>
           ),

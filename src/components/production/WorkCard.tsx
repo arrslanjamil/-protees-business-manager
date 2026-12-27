@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Check, Clock, PackageX } from 'lucide-react'
+import { Check, Clock, PackageSearch, PackageX } from 'lucide-react'
 import { useProduction, type PieceInput } from '@/context/ProductionContext'
 import { useToast } from '@/context/ToastContext'
 import { Modal } from '@/components/ui/Modal'
 import { BatchHeader } from './BatchHeader'
 import { NumberBox, PieceLabel } from './parts'
+import { ReasonPicker } from './ShortPieces'
 import { canEnter, pieceKey, STAGE_LABELS, STAGES, sumPieces, type Piece, type ProductionBatch, type ProductionStage } from '@/lib/production'
 import { errorMessage, todayISO } from '@/lib/utils'
 
@@ -27,12 +28,15 @@ export function WorkCard({ batch, stage, available, showHeader, onAllDone }: Pro
   const [done, setDone] = useState<Record<string, string>>({})
   const [rejected, setRejected] = useState<Record<string, string>>({})
   const [leftover, setLeftover] = useState<PieceInput[] | null>(null)
+  const [askReason, setAskReason] = useState(false)
   const [date, setDate] = useState(todayISO())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const mayEnter = canEnter(role, stage)
   const isTeam = batch.batch_type === 'team'
+  // A team stays in stitching until its short pieces are made again; elsewhere they are held.
+  const reportsShort = isTeam && stage === 'stitching'
   const isQuality = stage === 'quality'
   const came = new Map(available.map((p) => [pieceKey(p), p.quantity]))
   const left = (i: PieceInput) => (came.get(pieceKey(i)) ?? 0) - i.quantity - (i.rejected ?? 0)
@@ -56,15 +60,22 @@ export function WorkCard({ batch, stage, available, showHeader, onAllDone }: Pro
     return save(items)
   }
 
-  async function save(items: PieceInput[]) {
-    const real = items.filter((i) => i.quantity + (i.rejected ?? 0) + (i.missing ?? 0) > 0)
+  function closeLeftover() {
     setLeftover(null)
+    setAskReason(false)
+  }
+
+  async function save(items: PieceInput[], reason?: string) {
+    const real = items.filter((i) => i.quantity + (i.rejected ?? 0) + (i.missing ?? 0) + (i.short ?? 0) > 0)
+    closeLeftover()
     if (real.length === 0) return setError('Write the pieces.')
     setSaving(true)
     try {
-      await addPieces(batch.id, stage, date, real)
+      await addPieces(batch.id, stage, date, real, reason)
       const open = sumPieces(available) - real.reduce((sum, i) => sum + i.quantity + (i.rejected ?? 0) + (i.missing ?? 0), 0)
-      if (!isTeam || stage === 'cutting') showToast('success', `Saved: ${sumPieces(real)} pieces`)
+      const short = real.reduce((sum, i) => sum + (i.short ?? 0), 0)
+      if (short > 0) showToast('success', `Saved. Cutting was told: ${short} pieces short`)
+      else if (!isTeam || stage === 'cutting') showToast('success', `Saved: ${sumPieces(real)} pieces`)
       else showToast('success', open > 0 ? `Saved. Still open: ${open} pieces left` : `Closed. Sent to ${SENT_TO[stage]}`)
       if (open === 0) onAllDone?.()
       setDone({})
@@ -127,7 +138,7 @@ export function WorkCard({ batch, stage, available, showHeader, onAllDone }: Pro
         </div>
       )}
 
-      <Modal open={leftover !== null} onClose={() => setLeftover(null)} title="Some pieces are left" maxWidth="max-w-sm">
+      <Modal open={leftover !== null} onClose={closeLeftover} title="Some pieces are left" maxWidth="max-w-sm">
         {leftover && (
           <div className="space-y-5">
             <div className="flex flex-wrap justify-center gap-x-8 gap-y-3">
@@ -138,12 +149,24 @@ export function WorkCard({ batch, stage, available, showHeader, onAllDone }: Pro
                 </div>
               ))}
             </div>
-            <button className="btn-primary w-full py-5 text-lg" onClick={() => save(leftover)}>
-              <Clock size={26} /> {isTeam ? 'Keep open, do them later' : 'I will do them later'}
-            </button>
-            <button className="btn-danger w-full py-5 text-lg" onClick={() => save(leftover.map((i) => ({ ...i, missing: left(i) })))}>
-              <PackageX size={26} /> They are held
-            </button>
+            {askReason ? (
+              <ReasonPicker saving={saving} onSend={(reason) => save(leftover.map((i) => ({ ...i, short: left(i) })), reason)} />
+            ) : (
+              <>
+                <button className="btn-primary w-full py-5 text-lg" onClick={() => save(leftover)}>
+                  <Clock size={26} /> {isTeam ? 'Keep open, do them later' : 'I will do them later'}
+                </button>
+                {reportsShort ? (
+                  <button className="btn-danger w-full py-5 text-lg" onClick={() => setAskReason(true)}>
+                    <PackageSearch size={26} /> They are short
+                  </button>
+                ) : (
+                  <button className="btn-danger w-full py-5 text-lg" onClick={() => save(leftover.map((i) => ({ ...i, missing: left(i) })))}>
+                    <PackageX size={26} /> They are held
+                  </button>
+                )}
+              </>
+            )}
           </div>
         )}
       </Modal>

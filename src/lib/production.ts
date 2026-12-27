@@ -2,7 +2,8 @@ import type { Database, FactoryRole } from './database.types'
 import { toLocalISODate } from './utils'
 
 type Tables = Database['public']['Tables']
-export type ProductionBatch = Tables['production_batches']['Row']
+export type ProductionShortage = Tables['production_shortages']['Row']
+export type ProductionBatch = Tables['production_batches']['Row'] & { shortages: ProductionShortage[] }
 export type ProductionEntry = Tables['production_entries']['Row']
 export type ProductionCategory = Tables['production_categories']['Row']
 export type ProductionRate = Tables['production_rates']['Row']
@@ -76,7 +77,7 @@ export const pieceKey = (p: { category_id: number; size: string | null }) => `${
 export const sumPieces = (pieces: { quantity: number }[]) => pieces.reduce((sum, p) => sum + p.quantity, 0)
 
 /** Adds up `count` per category and size, in the order of the size chart, leaving out what comes to nothing. */
-export function countPieces(entries: ProductionEntry[], categories: ProductionCategory[], count: (e: ProductionEntry) => number): Piece[] {
+export function countPieces<T extends { category_id: number; size: string | null }>(entries: T[], categories: ProductionCategory[], count: (e: T) => number): Piece[] {
   const map = new Map<string, Piece>()
   for (const e of entries) {
     const key = pieceKey(e)
@@ -92,18 +93,29 @@ export function countPieces(entries: ProductionEntry[], categories: ProductionCa
 }
 
 /** Pieces that came into `stage` and are not written as done, rejected or held yet. */
-function piecesLeft(entries: ProductionEntry[], categories: ProductionCategory[], stage: ProductionStage): Piece[] {
+function piecesLeft(batch: ProductionBatch, entries: ProductionEntry[], categories: ProductionCategory[], stage: ProductionStage): Piece[] {
   const previous = STAGES[STAGES.indexOf(stage) - 1]
-  return countPieces(entries, categories, (e) => {
+  return countPieces([...entries, ...batch.shortages], categories, (e) => {
+    // Pieces that came to stitching but could not be used.
+    if ('came_less' in e) return stage === 'stitching' && !e.came_less ? -e.quantity : 0
     // Cutting's own count confirms sublimation, and stitching and clipping share a login: neither waits.
     if (e.stage === previous) return e.status === 'verified' || stage === 'cutting' || stage === 'clipping' ? e.quantity : 0
     return e.stage === stage && !e.recovered ? -(e.quantity + e.rejected + e.missing) : 0
   })
 }
 
+/** Pieces stitching reported short that are not made again, with the reasons. */
+export function shortPieces(batch: ProductionBatch, entries: ProductionEntry[], categories: ProductionCategory[]): (Piece & { reasons: string[] })[] {
+  if (batch.shortages.length === 0) return []
+  return countPieces([...batch.shortages, ...entries.filter((e) => e.remake)], categories, (r) => ('came_less' in r ? r.quantity - r.waived : -r.quantity)).map((p) => ({
+    ...p,
+    reasons: [...new Set(batch.shortages.filter((s) => pieceKey(s) === pieceKey(p)).map((s) => s.reason))],
+  }))
+}
+
 /**
  * Whether `stage` is finished with a team, so the next department gets it: cutting says so itself, every other
- * department closes once all its pieces are accounted for. Urgent work never waits. Mirrors production_stage_closed.
+ * department closes once all its pieces are accounted for, and stitching once no piece is short. Urgent work never waits. Mirrors production_stage_closed.
  */
 export function isClosed(batch: ProductionBatch, entries: ProductionEntry[], stage: ProductionStage): boolean {
   if (batch.batch_type === 'urgent' || stage === 'sublimation') return true
@@ -111,7 +123,8 @@ export function isClosed(batch: ProductionBatch, entries: ProductionEntry[], sta
   const previous = STAGES[STAGES.indexOf(stage) - 1]
   if (!isClosed(batch, entries, previous)) return false
   if (stage !== 'clipping' && entries.some((e) => e.stage === previous && e.quantity > 0 && e.status !== 'verified')) return false
-  return piecesLeft(entries, [], stage).length === 0
+  if (stage === 'stitching' && shortPieces(batch, entries, []).length > 0) return false
+  return piecesLeft(batch, entries, [], stage).length === 0
 }
 
 /** The department a team is in now, or null once the warehouse has everything. */
@@ -123,13 +136,13 @@ export function currentStage(batch: ProductionBatch, entries: ProductionEntry[])
 /** Pieces `stage` can work on in one batch. */
 export function availableFor(batch: ProductionBatch, entries: ProductionEntry[], categories: ProductionCategory[], stage: ProductionStage): Piece[] {
   if (stage === 'sublimation' || (stage === 'cutting' && batch.completed_at)) return []
-  return isClosed(batch, entries, STAGES[STAGES.indexOf(stage) - 1]) ? piecesLeft(entries, categories, stage) : []
+  return isClosed(batch, entries, STAGES[STAGES.indexOf(stage) - 1]) ? piecesLeft(batch, entries, categories, stage) : []
 }
 
-/** Rejected or held after cutting and not added back yet. Only quality can add them back. */
-export function heldPieces(entries: ProductionEntry[], categories: ProductionCategory[]): Piece[] {
-  return countPieces(entries, categories, (e) =>
-    e.recovered ? -e.quantity : e.stage === 'sublimation' || e.stage === 'cutting' ? 0 : e.rejected + e.missing
+/** Rejected, held or gone on without after cutting, and not added back yet. Only quality can add them back. */
+export function heldPieces(batch: ProductionBatch, entries: ProductionEntry[], categories: ProductionCategory[]): Piece[] {
+  return countPieces([...entries, ...batch.shortages], categories, (e) =>
+    'came_less' in e ? e.waived : e.recovered ? -e.quantity : e.stage === 'sublimation' || e.stage === 'cutting' ? 0 : e.rejected + e.missing
   )
 }
 
@@ -147,12 +160,16 @@ export interface FlowRow extends Piece {
 
 /** How far every size has come, and how many of the started pieces are not made. */
 export function batchFlow(batch: ProductionBatch, entries: ProductionEntry[], categories: ProductionCategory[]): FlowRow[] {
-  return countPieces(entries, categories, (e) => (e.stage === batch.start_stage ? e.quantity : 0)).map((piece) => {
+  // Pieces made again replace started ones, and pieces that never came were still started.
+  const started = countPieces([...entries, ...batch.shortages], categories, (e) =>
+    'came_less' in e ? (e.came_less && batch.start_stage === 'cutting' ? e.quantity : 0) : e.stage === batch.start_stage && !e.remake ? e.quantity : 0
+  )
+  return started.map((piece) => {
     const own = entries.filter((e) => pieceKey(e) === pieceKey(piece))
     const at = (stage: ProductionStage, only: (e: ProductionEntry) => boolean = () => true) => sumPieces(own.filter((e) => e.stage === stage && only(e)))
     const out = {
       sublimation: at('sublimation'),
-      cutting: at('cutting'),
+      cutting: at('cutting') - sumPieces(batch.shortages.filter((s) => !s.came_less && pieceKey(s) === pieceKey(piece))),
       stitching: at('stitching'),
       clipping: at('clipping'),
       quality: at('quality'),

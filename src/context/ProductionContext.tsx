@@ -12,6 +12,7 @@ import type {
   ProductionPayment,
   ProductionRate,
   ProductionRole,
+  ProductionShortage,
   ProductionStage,
 } from '@/lib/production'
 
@@ -23,6 +24,10 @@ export interface PieceInput {
   missing?: number
   /** Held pieces that quality adds back. */
   recovered?: boolean
+  /** Pieces stitching cannot use; needs a reason. */
+  short?: number
+  /** Cutting made these again because they were short. */
+  remake?: boolean
 }
 
 interface NewBatch {
@@ -55,8 +60,10 @@ interface ProductionContextValue {
   refresh: () => Promise<void>
   /** Returns the id of the batch the pieces went into. */
   createBatch: (input: NewBatch) => Promise<number>
-  addPieces: (batchId: number, stage: ProductionStage, date: string, items: PieceInput[]) => Promise<void>
-  receivePieces: (batchId: number, items: { id: number; counted: number }[]) => Promise<void>
+  addPieces: (batchId: number, stage: ProductionStage, date: string, items: PieceInput[], reason?: string) => Promise<void>
+  receivePieces: (batchId: number, items: { id: number; counted: number }[], reason?: string) => Promise<void>
+  /** Without a piece it settles everything that is short in the team. */
+  settleShortage: (batchId: number, action: 'found' | 'waive', piece?: { category_id: number; size: string | null }) => Promise<void>
   completeTeam: (batchId: number, complete: boolean) => Promise<void>
   setPicture: (batchId: number, picture: File) => Promise<void>
   authorisePayment: (batchId: number, pieces: number) => Promise<void>
@@ -95,9 +102,10 @@ export function ProductionProvider({ role, children }: { role: ProductionRole; c
   const refresh = useCallback(async () => {
     try {
       const isOwner = role === 'owner'
-      const [c, b, e, r, er, bl, pay] = await Promise.all([
+      const [c, b, sh, e, r, er, bl, pay] = await Promise.all([
         fetchAll<ProductionCategory>((f, t) => supabase.from('production_categories').select('*').order('sort_order').order('id').range(f, t)),
-        fetchAll<ProductionBatch>((f, t) => supabase.from('production_batches').select('*').order('id', { ascending: false }).range(f, t)),
+        fetchAll<Omit<ProductionBatch, 'shortages'>>((f, t) => supabase.from('production_batches').select('*').order('id', { ascending: false }).range(f, t)),
+        fetchAll<ProductionShortage>((f, t) => supabase.from('production_shortages').select('*').order('id').range(f, t)),
         fetchAll<ProductionEntry>((f, t) => supabase.from('production_entries').select('*').order('id', { ascending: false }).range(f, t)),
         isOwner ? fetchAll<ProductionRate>((f, t) => supabase.from('production_rates').select('*').order('category_id').order('stage').range(f, t)) : [],
         isOwner
@@ -107,7 +115,9 @@ export function ProductionProvider({ role, children }: { role: ProductionRole; c
         isOwner || role === 'stitching_head' || role === 'quality_head' ? fetchAll<ProductionPayment>((f, t) => supabase.rpc('production_payments').range(f, t)) : [],
       ])
       setCategories(c)
-      setBatches(b)
+      const shortages = new Map<number, ProductionShortage[]>()
+      for (const s of sh) shortages.set(s.batch_id, [...(shortages.get(s.batch_id) ?? []), s])
+      setBatches(b.map((x) => ({ ...x, shortages: shortages.get(x.id) ?? [] })))
       setEntries(e)
       setRates(r)
       const frozen: EntryRates = new Map()
@@ -188,9 +198,11 @@ export function ProductionProvider({ role, children }: { role: ProductionRole; c
       await refresh()
       return data
     },
-    addPieces: (batchId, stage, date, items) =>
-      run(supabase.rpc('add_production_entries', { p_batch_id: batchId, p_stage: stage, p_entry_date: date, p_items: items as never })),
-    receivePieces: (batchId, items) => run(supabase.rpc('receive_production_entries', { p_batch_id: batchId, p_items: items as never })),
+    addPieces: (batchId, stage, date, items, reason) =>
+      run(supabase.rpc('add_production_entries', { p_batch_id: batchId, p_stage: stage, p_entry_date: date, p_items: items as never, p_reason: reason })),
+    receivePieces: (batchId, items, reason) => run(supabase.rpc('receive_production_entries', { p_batch_id: batchId, p_items: items as never, p_reason: reason })),
+    settleShortage: (batchId, action, piece) =>
+      run(supabase.rpc('settle_production_shortage', { p_batch_id: batchId, p_action: action, p_category_id: piece?.category_id, p_size: piece?.size })),
     completeTeam: (batchId, complete) => run(supabase.rpc('complete_production_team', { p_batch_id: batchId, p_complete: complete })),
     setPicture: async (batchId, picture) => run(supabase.rpc('set_production_picture', { p_batch_id: batchId, p_picture_path: await uploadPicture(picture) })),
     authorisePayment: (batchId, pieces) => run(supabase.rpc('authorise_production_payment', { p_batch_id: batchId, p_pieces: pieces })),

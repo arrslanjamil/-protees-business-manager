@@ -4,10 +4,14 @@ import { useProduction } from '@/context/ProductionContext'
 import { useToast } from '@/context/ToastContext'
 import { Modal } from '@/components/ui/Modal'
 import { NumberBox, PieceLabel } from './parts'
+import { ReasonPicker } from './ShortPieces'
 import { STAGE_LABELS, type ProductionBatch, type ProductionEntry } from '@/lib/production'
 import { errorMessage } from '@/lib/utils'
 
-/** The receiving department writes what it counted. A different number goes back to the sender. */
+/**
+ * The receiving department writes what it counted. When stitching counts fewer pieces of a team, it keeps what came and
+ * cutting makes the rest; any other difference goes back to the sender.
+ */
 export function ReceiveCard({ batch, entries }: { batch: ProductionBatch; entries: ProductionEntry[] }) {
   const { receivePieces } = useProduction()
   const { showToast } = useToast()
@@ -18,12 +22,14 @@ export function ReceiveCard({ batch, entries }: { batch: ProductionBatch; entrie
   const sender = STAGE_LABELS[entries[0].stage]
   const filled = entries.filter((e) => (counted[e.id] ?? '').trim() !== '')
 
-  async function send(items: { id: number; counted: number }[], done: string) {
+  const isShort = (e: ProductionEntry) => batch.batch_type === 'team' && e.stage === 'cutting' && Number(counted[e.id]) > 0 && Number(counted[e.id]) < e.quantity
+
+  async function send(items: { id: number; counted: number }[], done: string, reason?: string) {
     setWrong(null)
     setError(null)
     setSaving(true)
     try {
-      await receivePieces(batch.id, items)
+      await receivePieces(batch.id, items, reason)
       showToast('success', done)
       setCounted({})
     } catch (err) {
@@ -33,13 +39,14 @@ export function ReceiveCard({ batch, entries }: { batch: ProductionBatch; entrie
     }
   }
 
-  function save(confirmed: boolean) {
+  function save(confirmed: boolean, reason?: string) {
     const items = filled.map((e) => ({ id: e.id, counted: Number(counted[e.id]) }))
     if (items.length === 0) return setError('Write the pieces.')
     if (!items.every((i) => Number.isInteger(i.counted) && i.counted >= 0)) return setError('Pieces must be whole numbers.')
     const different = filled.filter((e) => Number(counted[e.id]) !== e.quantity)
     if (different.length > 0 && !confirmed) return setWrong(different)
-    return send(items, different.length > 0 ? `Sent back to ${sender}` : 'Received')
+    const back = different.some((e) => !isShort(e))
+    return send(items, back ? `Sent back to ${sender}` : different.length > 0 ? 'Received. Cutting was told about the short pieces' : 'Received', reason)
   }
 
   return (
@@ -82,7 +89,14 @@ export function ReceiveCard({ batch, entries }: { batch: ProductionBatch; entrie
               <span className="text-4xl font-bold text-neon-red">{Number(counted[e.id])}</span>
             </div>
           ))}
-          <button className="btn-danger w-full py-5 text-lg" onClick={() => save(true)}><Undo2 size={24} /> Send back to {sender}</button>
+          {wrong?.some((e) => isShort(e) && !e.remake) ? (
+            <ReasonPicker saving={saving} onSend={(reason) => save(true, reason)} />
+          ) : wrong?.every(isShort) ? (
+            // Pieces made again already have their reason; the rest just stays short.
+            <button className="btn-primary w-full py-5 text-lg" onClick={() => save(true, 'Came less')}><Check size={24} /> Take these, the rest is still short</button>
+          ) : (
+            <button className="btn-danger w-full py-5 text-lg" onClick={() => save(true, 'Came less')}><Undo2 size={24} /> Send back to {sender}</button>
+          )}
         </div>
       </Modal>
     </div>

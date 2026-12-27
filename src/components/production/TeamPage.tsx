@@ -9,6 +9,7 @@ import { NumberBox, PieceLabel } from './parts'
 import { PaymentLine } from './PaymentsPanel'
 import { PictureButtons } from './PictureButtons'
 import { ReceiveCard } from './ReceiveCard'
+import { ShortCard, ShortHistory } from './ShortPieces'
 import { countError, SizeBoxes, sizeItems, type SizeCounts } from './SizeBoxes'
 import { WorkCard } from './WorkCard'
 import {
@@ -194,7 +195,7 @@ export function TeamPage({ batch, stage, askToClose = false, onBack }: {
   const mayWork = work !== null && canEnter(role, work)
   const receive = stage ? toReceive(batch, entries, RECEIVES[stage]) : []
   const available = work ? availableFor(batch, entries, categories, work) : []
-  const held = heldPieces(entries, categories)
+  const held = heldPieces(batch, entries, categories)
   const isTeam = batch.batch_type === 'team'
   // A department sees its own state; the owner's view and the warehouse see the whole way.
   const now = currentStage(batch, entries)
@@ -242,6 +243,7 @@ export function TeamPage({ batch, stage, askToClose = false, onBack }: {
       </div>
 
       {mayWork && <WrongCounts entries={entries.filter((e) => e.stage === work && e.status === 'disputed')} />}
+      {isTeam && <ShortCard batch={batch} view={mayWork && (work === 'cutting' || work === 'stitching') ? work : role === 'owner' && !stage ? 'owner' : 'look'} />}
       {receive.length > 0 && <ReceiveCard batch={batch} entries={receive} />}
       {work && available.length > 0 && <WorkCard batch={batch} stage={work} available={available} onAllDone={!isTeam ? undefined : work === 'cutting' ? () => setCompleting(true) : onBack} />}
       {work === 'cutting' && mayWork && isTeam && batch.start_stage === 'cutting' && !batch.completed_at && <AddCutPieces batch={batch} onSaved={() => setCompleting(true)} />}
@@ -261,6 +263,7 @@ export function TeamPage({ batch, stage, askToClose = false, onBack }: {
       )}
 
       <FlowTable batch={batch} />
+      {!stage && <ShortHistory batch={batch} />}
       {payment && (stage === undefined || stage === 'stitching' || stage === 'clipping' || stage === 'quality') && (
         <PaymentLine payment={payment} view={role === 'owner' ? 'owner' : 'department'} />
       )}

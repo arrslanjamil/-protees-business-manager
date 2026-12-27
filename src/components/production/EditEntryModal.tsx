@@ -11,7 +11,7 @@ import { errorMessage } from '@/lib/utils'
 export function isEditable(entry: ProductionEntry, batch: ProductionBatch | undefined, role: ProductionRole): boolean {
   if (entry.bill_id !== null) return false
   if (role === 'owner' || entry.status === 'disputed') return true
-  return entry.status === 'pending' && entry.authorised_at === null && !(entry.stage === 'cutting' && batch?.completed_at)
+  return entry.status === 'pending' && entry.authorised_at === null && !(entry.stage === 'cutting' && !entry.remake && batch?.completed_at)
 }
 
 export function EditEntryModal({ entry, batch, onClose }: { entry: ProductionEntry; batch: ProductionBatch | undefined; onClose: () => void }) {

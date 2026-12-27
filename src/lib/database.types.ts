@@ -1733,6 +1733,24 @@ export type Database = {
         }
         Relationships: []
       }
+      production_shortages: {
+        Row: {
+          id: number
+          batch_id: number
+          category_id: number
+          size: string | null
+          quantity: number
+          came_less: boolean
+          reason: string
+          waived: number
+          created_by_name: string | null
+          created_at: string
+        }
+        /** Written only by the production functions. */
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       production_entries: {
         Row: {
           id: number
@@ -1753,6 +1771,7 @@ export type Database = {
           bill_id: number | null
           size: string | null
           recovered: boolean
+          remake: boolean
           authorised_at: string | null
           authorised_by_name: string | null
         }
@@ -1775,6 +1794,7 @@ export type Database = {
           bill_id?: number | null
           size?: string | null
           recovered?: boolean
+          remake?: boolean
           authorised_at?: string | null
           authorised_by_name?: string | null
         }
@@ -1797,6 +1817,7 @@ export type Database = {
           bill_id?: number | null
           size?: string | null
           recovered?: boolean
+          remake?: boolean
           authorised_at?: string | null
           authorised_by_name?: string | null
         }
@@ -2678,8 +2699,9 @@ export type Database = {
         Args: { p_type: string; p_start_stage: string; p_colour: string | null; p_picture_path: string | null; p_notes: string | null; p_cut_date: string; p_items: Json; p_team_number?: number | null; p_fabric?: string | null }
         Returns: number
       }
-      add_production_entries: { Args: { p_batch_id: number; p_stage: string; p_entry_date: string; p_items: Json }; Returns: undefined }
-      receive_production_entries: { Args: { p_batch_id: number; p_items: Json }; Returns: undefined }
+      add_production_entries: { Args: { p_batch_id: number; p_stage: string; p_entry_date: string; p_items: Json; p_reason?: string | null }; Returns: undefined }
+      receive_production_entries: { Args: { p_batch_id: number; p_items: Json; p_reason?: string | null }; Returns: undefined }
+      settle_production_shortage: { Args: { p_batch_id: number; p_action: 'found' | 'waive'; p_category_id?: number | null; p_size?: string | null }; Returns: undefined }
       complete_production_team: { Args: { p_batch_id: number; p_complete?: boolean }; Returns: undefined }
       set_production_picture: { Args: { p_batch_id: number; p_picture_path: string }; Returns: undefined }
       authorise_production_payment: { Args: { p_batch_id: number; p_pieces: number }; Returns: undefined }
