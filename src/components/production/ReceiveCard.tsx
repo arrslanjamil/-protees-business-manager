@@ -90,7 +90,7 @@ export function ReceiveCard({ batch, entries }: { batch: ProductionBatch; entrie
             </div>
           ))}
           {wrong?.some((e) => isShort(e) && !e.remake) ? (
-            <ReasonPicker saving={saving} onSend={(reason) => save(true, reason)} />
+            <ReasonPicker at="stitching" saving={saving} onSend={(reason) => save(true, reason)} />
           ) : wrong?.every(isShort) ? (
             // Pieces made again already have their reason; the rest just stays short.
             <button className="btn-primary w-full py-5 text-lg" onClick={() => save(true, 'Came less')}><Check size={24} /> Take these, the rest is still short</button>

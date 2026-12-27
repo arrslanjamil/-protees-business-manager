@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Check, ClipboardCheck, Clock, Flame, ListChecks, LockOpen, PackageOpen, PackageSearch, PackageX, Pencil, Plus, Shirt, Users, Wallet, X } from 'lucide-react'
+import { Check, ClipboardCheck, Clock, Flame, ListChecks, LockOpen, PackageOpen, PackageSearch, PackageX, Pencil, Plus, Printer, Shirt, Users, Wallet, X } from 'lucide-react'
 import { useProduction } from '@/context/ProductionContext'
 import { CategoryIcon } from './CategoryIcon'
 import { EditEntryModal, isEditable, WrongCounts } from './EditEntryModal'
 import { TeamForm, UrgentForm } from './NewBatchForm'
 import { BigTabs, Empty, type BigTab } from './parts'
 import { PaymentsPanel } from './PaymentsPanel'
-import { ShortTeams } from './ShortPieces'
+import { ShortCard, ShortTeams } from './ShortPieces'
 import { TeamBoard, TileStatus, type Tile } from './TeamBoard'
 import { TeamPage } from './TeamPage'
 import { WorkCard } from './WorkCard'
@@ -59,7 +59,7 @@ function EntryList({ stage }: { stage: ProductionStage }) {
               {(e.rejected > 0 || e.missing > 0) && (
                 <p className="text-sm font-bold text-neon-red">{[e.rejected > 0 && `${e.rejected} rejected`, e.missing > 0 && `${e.missing} held`].filter(Boolean).join(' · ')}</p>
               )}
-              {e.remake && <p className="text-sm font-bold text-neon-green">Made again</p>}
+              {e.remake && <p className="text-sm font-bold text-neon-green">{stage === 'sublimation' ? 'Printed again' : 'Made again'}</p>}
               {e.recovered && <p className="text-sm font-bold text-neon-green">Held pieces added</p>}
             </div>
             <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${status.color}`} title={status.label} role="img" aria-label={status.label}>
@@ -96,7 +96,8 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
             available: availableFor(batch, own, categories, stage),
             receive: sumPieces(toReceive(batch, own, RECEIVES[stage])),
             held: sumPieces(heldPieces(batch, own, categories)),
-            short: sumPieces(shortPieces(batch, own, categories)),
+            short: sumPieces(shortPieces(batch, own, categories, 'stitching')),
+            printing: sumPieces(shortPieces(batch, own, categories, 'cutting')),
             done: sumPieces(own.filter((e) => e.stage === stage)),
             closed: batch.batch_type === 'team' && isClosed(batch, own, stage),
           }
@@ -108,12 +109,13 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
   const urgentCuts = board.filter((r) => r.batch.batch_type === 'urgent' && r.available.length > 0)
   const openTeams = board.filter((r) => r.batch.batch_type === 'team' && !r.closed)
   const closedTeams = board.filter((r) => r.closed).reverse()
+  const printAgain = (type: 'urgent' | 'team') => board.filter((r) => r.printing > 0 && r.batch.batch_type === type)
   const held = board.filter((r) => r.held > 0)
 
   const list: BigTab = { key: 'list', label: 'List', icon: ListChecks }
   const payments: BigTab = { key: 'payments', label: 'Payments', icon: Wallet }
   const tabs: BigTab[] = {
-    sublimation: [{ key: 'urgent-form', label: 'Urgent', icon: Flame }, { key: 'team-form', label: 'Team', icon: Users }, list],
+    sublimation: [{ key: 'urgent-form', label: 'Urgent', icon: Flame, count: printAgain('urgent').length }, { key: 'team-form', label: 'Team', icon: Users, count: printAgain('team').length }, list],
     cutting: [{ key: 'urgent', label: 'Urgent', icon: Flame, count: urgentCuts.length }, { key: 'teams', label: 'Teams', icon: Users, count: openTeams.length + board.filter((r) => r.short > 0).length }, list],
     stitching: [{ key: 'work', label: 'Work', icon: Shirt, count: todo.length }, payments, list],
     clipping: [{ key: 'work', label: 'Work', icon: Shirt, count: todo.length }, list],
@@ -140,17 +142,24 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
       {stage === 'cutting' && <ShortTeams onOpen={openTeam} />}
       <BigTabs tabs={tabs} active={tab} onChange={(key) => { setTab(key); setAdding(false) }} />
 
+      {(tab === 'urgent-form' || tab === 'team-form') && printAgain(tab === 'urgent-form' ? 'urgent' : 'team').map(({ batch }) => (
+        <ShortCard key={batch.id} batch={batch} at="cutting" view={mayEnter ? 'make' : 'look'} showHeader />
+      ))}
       {tab === 'urgent-form' && <UrgentForm key={formKey} onSaved={() => { setFormKey((k) => k + 1); setTab('list') }} />}
       {tab === 'team-form' && <TeamForm startStage="sublimation" onSaved={openTeam} />}
 
       {tab === 'urgent' && (
-        urgentCuts.length === 0 ? <Empty icon={Check} text="No urgent work" /> : urgentCuts.map(({ batch, available }) => (
+        urgentCuts.length + printAgain('urgent').length === 0 ? <Empty icon={Check} text="No urgent work" /> : urgentCuts.map(({ batch, available }) => (
           <div key={batch.id} className="space-y-2">
             {batch.cut_date < todayISO() && <p className="flex items-center gap-2 text-lg font-bold text-neon-red"><Clock size={22} /> Late</p>}
             <WorkCard batch={batch} stage={stage} available={available} showHeader />
           </div>
         ))
       )}
+
+      {tab === 'urgent' && printAgain('urgent').map(({ batch }) => (
+        <ShortCard key={batch.id} batch={batch} at="cutting" view={mayEnter ? 'report' : 'look'} showHeader />
+      ))}
 
       {tab === 'teams' && (adding ? (
         <TeamForm startStage="cutting" onSaved={(id) => { setAdding(false); setJustAdded(id); openTeam(id) }} />
@@ -161,7 +170,9 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
             onOpen={openTeam}
             tiles={openTeams.map((r) => ({
               batch: r.batch,
-              status: r.available.length > 0
+              status: r.printing > 0
+                ? <TileStatus tone="red"><Printer size={20} /> {r.printing} printing again</TileStatus>
+                : r.available.length > 0
                 ? <TileStatus tone="cyan"><Shirt size={20} /> {sumPieces(r.available)} to cut</TileStatus>
                 : <TileStatus tone="amber"><LockOpen size={20} /> {r.done} cut, not sent</TileStatus>,
             }))}

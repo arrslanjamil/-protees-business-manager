@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { Check, Clock, PackageSearch, PackageX } from 'lucide-react'
+import { Check, Clock, PackageSearch, PackageX, Undo2 } from 'lucide-react'
 import { useProduction, type PieceInput } from '@/context/ProductionContext'
 import { useToast } from '@/context/ToastContext'
 import { Modal } from '@/components/ui/Modal'
 import { BatchHeader } from './BatchHeader'
 import { NumberBox, PieceLabel } from './parts'
 import { ReasonPicker } from './ShortPieces'
-import { canEnter, pieceKey, STAGE_LABELS, STAGES, sumPieces, type Piece, type ProductionBatch, type ProductionStage } from '@/lib/production'
+import { MAKES_AGAIN, canEnter, pieceKey, STAGE_LABELS, STAGES, sumPieces, type Piece, type ProductionBatch, type ProductionStage } from '@/lib/production'
 import { errorMessage, todayISO } from '@/lib/utils'
 
 interface Props {
@@ -35,8 +35,8 @@ export function WorkCard({ batch, stage, available, showHeader, onAllDone }: Pro
 
   const mayEnter = canEnter(role, stage)
   const isTeam = batch.batch_type === 'team'
-  // A team stays in stitching until its short pieces are made again; elsewhere they are held.
-  const reportsShort = isTeam && stage === 'stitching'
+  // Pieces that cannot be used go back to the department that makes them again; elsewhere they are held.
+  const shortAt = stage === 'cutting' && batch.start_stage === 'sublimation' ? 'cutting' : stage === 'stitching' && isTeam ? 'stitching' : null
   const isQuality = stage === 'quality'
   const came = new Map(available.map((p) => [pieceKey(p), p.quantity]))
   const left = (i: PieceInput) => (came.get(pieceKey(i)) ?? 0) - i.quantity - (i.rejected ?? 0)
@@ -74,7 +74,7 @@ export function WorkCard({ batch, stage, available, showHeader, onAllDone }: Pro
       await addPieces(batch.id, stage, date, real, reason)
       const open = sumPieces(available) - real.reduce((sum, i) => sum + i.quantity + (i.rejected ?? 0) + (i.missing ?? 0), 0)
       const short = real.reduce((sum, i) => sum + (i.short ?? 0), 0)
-      if (short > 0) showToast('success', `Saved. Cutting was told: ${short} pieces short`)
+      if (short > 0 && shortAt) showToast('success', `Saved. ${STAGE_LABELS[MAKES_AGAIN[shortAt]]} was told: ${short} pieces`)
       else if (!isTeam || stage === 'cutting') showToast('success', `Saved: ${sumPieces(real)} pieces`)
       else showToast('success', open > 0 ? `Saved. Still open: ${open} pieces left` : `Closed. Sent to ${SENT_TO[stage]}`)
       if (open === 0) onAllDone?.()
@@ -149,16 +149,16 @@ export function WorkCard({ batch, stage, available, showHeader, onAllDone }: Pro
                 </div>
               ))}
             </div>
-            {askReason ? (
-              <ReasonPicker saving={saving} onSend={(reason) => save(leftover.map((i) => ({ ...i, short: left(i) })), reason)} />
+            {askReason && shortAt ? (
+              <ReasonPicker at={shortAt} saving={saving} onSend={(reason) => save(leftover.map((i) => ({ ...i, short: left(i) })), reason)} />
             ) : (
               <>
                 <button className="btn-primary w-full py-5 text-lg" onClick={() => save(leftover)}>
                   <Clock size={26} /> {isTeam ? 'Keep open, do them later' : 'I will do them later'}
                 </button>
-                {reportsShort ? (
+                {shortAt ? (
                   <button className="btn-danger w-full py-5 text-lg" onClick={() => setAskReason(true)}>
-                    <PackageSearch size={26} /> They are short
+                    {shortAt === 'cutting' ? <Undo2 size={26} /> : <PackageSearch size={26} />} {shortAt === 'cutting' ? 'Send back to sublimation' : 'They are short'}
                   </button>
                 ) : (
                   <button className="btn-danger w-full py-5 text-lg" onClick={() => save(leftover.map((i) => ({ ...i, missing: left(i) })))}>

@@ -96,20 +96,24 @@ export function countPieces<T extends { category_id: number; size: string | null
 function piecesLeft(batch: ProductionBatch, entries: ProductionEntry[], categories: ProductionCategory[], stage: ProductionStage): Piece[] {
   const previous = STAGES[STAGES.indexOf(stage) - 1]
   return countPieces([...entries, ...batch.shortages], categories, (e) => {
-    // Pieces that came to stitching but could not be used.
-    if ('came_less' in e) return stage === 'stitching' && !e.came_less ? -e.quantity : 0
+    // Pieces that came but could not be used.
+    if ('came_less' in e) return e.stage === stage && !e.came_less ? -e.quantity : 0
     // Cutting's own count confirms sublimation, and stitching and clipping share a login: neither waits.
     if (e.stage === previous) return e.status === 'verified' || stage === 'cutting' || stage === 'clipping' ? e.quantity : 0
     return e.stage === stage && !e.recovered ? -(e.quantity + e.rejected + e.missing) : 0
   })
 }
 
-/** Pieces stitching reported short that are not made again, with the reasons. */
-export function shortPieces(batch: ProductionBatch, entries: ProductionEntry[], categories: ProductionCategory[]): (Piece & { reasons: string[] })[] {
-  if (batch.shortages.length === 0) return []
-  return countPieces([...batch.shortages, ...entries.filter((e) => e.remake)], categories, (r) => ('came_less' in r ? r.quantity - r.waived : -r.quantity)).map((p) => ({
+/** Who makes up for the pieces a department is short of. */
+export const MAKES_AGAIN: Record<ProductionShortage['stage'], 'sublimation' | 'cutting'> = { cutting: 'sublimation', stitching: 'cutting' }
+
+/** Pieces the department `at` (or any) reported short that are not made again yet, with the reasons. */
+export function shortPieces(batch: ProductionBatch, entries: ProductionEntry[], categories: ProductionCategory[], at?: ProductionShortage['stage']): (Piece & { reasons: string[] })[] {
+  const reported = batch.shortages.filter((s) => !at || s.stage === at)
+  if (reported.length === 0) return []
+  return countPieces([...reported, ...entries.filter((e) => e.remake && (!at || e.stage === MAKES_AGAIN[at]))], categories, (r) => ('came_less' in r ? r.quantity - r.waived : -r.quantity)).map((p) => ({
     ...p,
-    reasons: [...new Set(batch.shortages.filter((s) => pieceKey(s) === pieceKey(p)).map((s) => s.reason))],
+    reasons: [...new Set(reported.filter((s) => pieceKey(s) === pieceKey(p)).map((s) => s.reason))],
   }))
 }
 
@@ -123,7 +127,7 @@ export function isClosed(batch: ProductionBatch, entries: ProductionEntry[], sta
   const previous = STAGES[STAGES.indexOf(stage) - 1]
   if (!isClosed(batch, entries, previous)) return false
   if (stage !== 'clipping' && entries.some((e) => e.stage === previous && e.quantity > 0 && e.status !== 'verified')) return false
-  if (stage === 'stitching' && shortPieces(batch, entries, []).length > 0) return false
+  if (stage === 'stitching' && shortPieces(batch, entries, [], 'stitching').length > 0) return false
   return piecesLeft(batch, entries, [], stage).length === 0
 }
 
@@ -167,9 +171,10 @@ export function batchFlow(batch: ProductionBatch, entries: ProductionEntry[], ca
   return started.map((piece) => {
     const own = entries.filter((e) => pieceKey(e) === pieceKey(piece))
     const at = (stage: ProductionStage, only: (e: ProductionEntry) => boolean = () => true) => sumPieces(own.filter((e) => e.stage === stage && only(e)))
+    const spoiled = (stage: ProductionShortage['stage']) => sumPieces(batch.shortages.filter((s) => s.stage === stage && !s.came_less && pieceKey(s) === pieceKey(piece)))
     const out = {
-      sublimation: at('sublimation'),
-      cutting: at('cutting') - sumPieces(batch.shortages.filter((s) => !s.came_less && pieceKey(s) === pieceKey(piece))),
+      sublimation: at('sublimation') - spoiled('cutting'),
+      cutting: at('cutting') - spoiled('stitching'),
       stitching: at('stitching'),
       clipping: at('clipping'),
       quality: at('quality'),

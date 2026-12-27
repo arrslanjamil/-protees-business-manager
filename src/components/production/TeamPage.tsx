@@ -13,7 +13,7 @@ import { ShortCard, ShortHistory } from './ShortPieces'
 import { countError, SizeBoxes, sizeItems, type SizeCounts } from './SizeBoxes'
 import { WorkCard } from './WorkCard'
 import {
-  availableFor, batchFlow, batchName, canEnter, currentStage, fabricName, heldPieces, isClosed, pieceKey, RECEIVES, sumPieces, toReceive,
+  availableFor, batchFlow, batchName, canEnter, currentStage, fabricName, heldPieces, isClosed, MAKES_AGAIN, pieceKey, RECEIVES, shortPieces, sumPieces, toReceive,
   type Piece, type ProductionBatch, type ProductionStage,
 } from '@/lib/production'
 import { errorMessage, formatDate, todayISO } from '@/lib/utils'
@@ -202,6 +202,7 @@ export function TeamPage({ batch, stage, askToClose = false, onBack }: {
   const closed = work && work !== 'sublimation' ? isClosed(batch, entries, work) : now === null
   const cutPieces = sumPieces(entries.filter((e) => e.stage === 'cutting'))
   const uncut = work === 'cutting' ? sumPieces(available) : 0
+  const printing = work === 'cutting' ? sumPieces(shortPieces(batch, entries, categories, 'cutting')) : 0
   const payment = payments.find((p) => p.batch_id === batch.id)
   const mayReopen = role === 'owner' && !stage && batch.completed_at && !entries.some((e) => e.stage === 'cutting' && e.status === 'verified')
 
@@ -243,7 +244,9 @@ export function TeamPage({ batch, stage, askToClose = false, onBack }: {
       </div>
 
       {mayWork && <WrongCounts entries={entries.filter((e) => e.stage === work && e.status === 'disputed')} />}
-      {isTeam && <ShortCard batch={batch} view={mayWork && (work === 'cutting' || work === 'stitching') ? work : role === 'owner' && !stage ? 'owner' : 'look'} />}
+      {(['cutting', 'stitching'] as const).map((at) => (
+        <ShortCard key={at} batch={batch} at={at} view={mayWork && work === at ? 'report' : mayWork && work === MAKES_AGAIN[at] ? 'make' : role === 'owner' && !stage ? 'owner' : 'look'} />
+      ))}
       {receive.length > 0 && <ReceiveCard batch={batch} entries={receive} />}
       {work && available.length > 0 && <WorkCard batch={batch} stage={work} available={available} onAllDone={!isTeam ? undefined : work === 'cutting' ? () => setCompleting(true) : onBack} />}
       {work === 'cutting' && mayWork && isTeam && batch.start_stage === 'cutting' && !batch.completed_at && <AddCutPieces batch={batch} onSaved={() => setCompleting(true)} />}
@@ -277,8 +280,10 @@ export function TeamPage({ batch, stage, askToClose = false, onBack }: {
       <Modal open={completing} onClose={() => setCompleting(false)} title={`${batchName(batch)}: send to stitching?`} maxWidth="max-w-sm">
         <div className="space-y-5 text-center">
           <p className="text-5xl font-bold text-white">{cutPieces}</p>
-          {uncut > 0 ? (
-            <p className="text-lg font-bold text-neon-red">{uncut} printed pieces are not cut yet. Cut them, or mark them as held.</p>
+          {uncut + printing > 0 ? (
+            <p className="text-lg font-bold text-neon-red">
+              {uncut > 0 ? `${uncut} printed pieces are not cut yet. Cut them, or send them back to sublimation.` : `${printing} pieces are being printed again. Wait for them first.`}
+            </p>
           ) : (
             <>
               <p className="text-lg text-slate-300">Pieces, border and thread are all here?</p>
@@ -287,7 +292,7 @@ export function TeamPage({ batch, stage, askToClose = false, onBack }: {
               </button>
             </>
           )}
-          <button className="btn-secondary w-full py-4 text-lg" onClick={() => setCompleting(false)}>{uncut > 0 ? 'Back' : 'Not yet, keep it open'}</button>
+          <button className="btn-secondary w-full py-4 text-lg" onClick={() => setCompleting(false)}>{uncut + printing > 0 ? 'Back' : 'Not yet, keep it open'}</button>
         </div>
       </Modal>
     </div>

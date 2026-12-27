@@ -1741,6 +1741,7 @@ export type Database = {
           size: string | null
           quantity: number
           came_less: boolean
+          stage: 'cutting' | 'stitching'
           reason: string
           waived: number
           created_by_name: string | null
@@ -2701,7 +2702,7 @@ export type Database = {
       }
       add_production_entries: { Args: { p_batch_id: number; p_stage: string; p_entry_date: string; p_items: Json; p_reason?: string | null }; Returns: undefined }
       receive_production_entries: { Args: { p_batch_id: number; p_items: Json; p_reason?: string | null }; Returns: undefined }
-      settle_production_shortage: { Args: { p_batch_id: number; p_action: 'found' | 'waive'; p_category_id?: number | null; p_size?: string | null }; Returns: undefined }
+      settle_production_shortage: { Args: { p_batch_id: number; p_action: 'found' | 'waive'; p_category_id?: number | null; p_size?: string | null; p_stage?: 'cutting' | 'stitching' }; Returns: undefined }
       complete_production_team: { Args: { p_batch_id: number; p_complete?: boolean }; Returns: undefined }
       set_production_picture: { Args: { p_batch_id: number; p_picture_path: string }; Returns: undefined }
       authorise_production_payment: { Args: { p_batch_id: number; p_pieces: number }; Returns: undefined }
