@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
-import { Check, Flame, Users } from 'lucide-react'
+import { Check, Flame, LockOpen, Users } from 'lucide-react'
 import { useProduction } from '@/context/ProductionContext'
 import { useOpenTeam } from './StagePanel'
 import { TeamBoard, TileStatus } from './TeamBoard'
 import { TeamPage } from './TeamPage'
-import { batchFlow, sumPieces } from '@/lib/production'
+import { batchFlow, currentStage, STAGE_LABELS, sumPieces } from '@/lib/production'
 import { todayISO } from '@/lib/utils'
 
 const SHOWN = 60
@@ -17,7 +17,8 @@ export function OverviewPanel() {
     () =>
       batches.map((batch) => {
         const flow = batchFlow(batch, entriesByBatch.get(batch.id) ?? [], categories)
-        return { batch, started: sumPieces(flow), left: flow.reduce((sum, r) => sum + r.remaining, 0) }
+        const stage = batch.batch_type === 'team' ? currentStage(batch, entriesByBatch.get(batch.id) ?? []) : null
+        return { batch, place: stage && (stage === 'warehouse' ? 'Warehouse' : STAGE_LABELS[stage]), started: sumPieces(flow), left: flow.reduce((sum, r) => sum + r.remaining, 0) }
       }),
     [batches, entriesByBatch, categories]
   )
@@ -55,9 +56,14 @@ export function OverviewPanel() {
       </div>
       <TeamBoard
         onOpen={openTeam}
-        tiles={rows.slice(0, SHOWN).map(({ batch, started, left }) => ({
+        tiles={rows.slice(0, SHOWN).map(({ batch, place, started, left }) => ({
           batch,
-          status: left > 0 ? <TileStatus tone="red">{left} of {started} left</TileStatus> : <TileStatus tone="green"><Check size={20} /> {started} made</TileStatus>,
+          status: (
+            <>
+              {place && <TileStatus tone="amber"><LockOpen size={18} /> In {place.toLowerCase()}</TileStatus>}
+              {left > 0 ? <TileStatus tone="red">{left} of {started} left</TileStatus> : <TileStatus tone="green"><Check size={20} /> {started} made</TileStatus>}
+            </>
+          ),
         }))}
       />
       {rows.length > SHOWN && <p className="text-center text-xs text-slate-500">Showing the latest {SHOWN} of {rows.length}.</p>}

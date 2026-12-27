@@ -60,6 +60,11 @@ export function batchName(batch: ProductionBatch): string {
   return `Urgent ${new Date(`${batch.cut_date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
 }
 
+/** What tells one team from another: the colour of cotton, or that it is printed polyester. */
+export function fabricName(batch: ProductionBatch): string {
+  return batch.fabric === 'cotton' ? (batch.colour ?? 'Cotton') : batch.fabric === 'polyester' ? 'Polyester' : ''
+}
+
 /** A count for one category, and one size of it when the work is a team. */
 export interface Piece {
   category_id: number
@@ -86,15 +91,39 @@ export function countPieces(entries: ProductionEntry[], categories: ProductionCa
   return [...map.values()].filter((p) => p.quantity > 0).sort((a, b) => place(a) - place(b))
 }
 
-/** Pieces waiting for `stage` in one batch. */
-export function availableFor(batch: ProductionBatch, entries: ProductionEntry[], categories: ProductionCategory[], stage: ProductionStage): Piece[] {
+/** Pieces that came into `stage` and are not written as done, rejected or held yet. */
+function piecesLeft(entries: ProductionEntry[], categories: ProductionCategory[], stage: ProductionStage): Piece[] {
   const previous = STAGES[STAGES.indexOf(stage) - 1]
-  if (!previous || (stage === 'cutting' && batch.completed_at)) return []
   return countPieces(entries, categories, (e) => {
     // Cutting's own count confirms sublimation, and stitching and clipping share a login: neither waits.
     if (e.stage === previous) return e.status === 'verified' || stage === 'cutting' || stage === 'clipping' ? e.quantity : 0
     return e.stage === stage && !e.recovered ? -(e.quantity + e.rejected + e.missing) : 0
   })
+}
+
+/**
+ * Whether `stage` is finished with a team, so the next department gets it: cutting says so itself, every other
+ * department closes once all its pieces are accounted for. Urgent work never waits. Mirrors production_stage_closed.
+ */
+export function isClosed(batch: ProductionBatch, entries: ProductionEntry[], stage: ProductionStage): boolean {
+  if (batch.batch_type === 'urgent' || stage === 'sublimation') return true
+  if (stage === 'cutting') return batch.completed_at !== null
+  const previous = STAGES[STAGES.indexOf(stage) - 1]
+  if (!isClosed(batch, entries, previous)) return false
+  if (stage !== 'clipping' && entries.some((e) => e.stage === previous && e.quantity > 0 && e.status !== 'verified')) return false
+  return piecesLeft(entries, [], stage).length === 0
+}
+
+/** The department a team is in now, or null once the warehouse has everything. */
+export function currentStage(batch: ProductionBatch, entries: ProductionEntry[]): ProductionStage | 'warehouse' | null {
+  const open = STAGES.find((s) => !isClosed(batch, entries, s))
+  return open ?? (toReceive(batch, entries, 'quality').length > 0 || entries.some((e) => e.stage === 'quality' && e.status === 'disputed') ? 'warehouse' : null)
+}
+
+/** Pieces `stage` can work on in one batch. */
+export function availableFor(batch: ProductionBatch, entries: ProductionEntry[], categories: ProductionCategory[], stage: ProductionStage): Piece[] {
+  if (stage === 'sublimation' || (stage === 'cutting' && batch.completed_at)) return []
+  return isClosed(batch, entries, STAGES[STAGES.indexOf(stage) - 1]) ? piecesLeft(entries, categories, stage) : []
 }
 
 /** Rejected or held after cutting and not added back yet. Only quality can add them back. */
@@ -104,9 +133,9 @@ export function heldPieces(entries: ProductionEntry[], categories: ProductionCat
   )
 }
 
-/** Entries the receiving department still has to count. A team only reaches stitching once cutting completes it. */
+/** Entries the receiving department still has to count. A team only arrives once the department before closes it. */
 export function toReceive(batch: ProductionBatch, entries: ProductionEntry[], from: ProductionStage | undefined): ProductionEntry[] {
-  if (!from || (from === 'cutting' && batch.batch_type === 'team' && !batch.completed_at)) return []
+  if (!from || !isClosed(batch, entries, from)) return []
   return entries.filter((e) => e.stage === from && e.status === 'pending' && e.quantity > 0).sort((x, y) => x.id - y.id)
 }
 

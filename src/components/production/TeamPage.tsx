@@ -12,7 +12,7 @@ import { ReceiveCard } from './ReceiveCard'
 import { countError, SizeBoxes, sizeItems, type SizeCounts } from './SizeBoxes'
 import { WorkCard } from './WorkCard'
 import {
-  availableFor, batchFlow, batchName, canEnter, heldPieces, pieceKey, RECEIVES, sumPieces, toReceive,
+  availableFor, batchFlow, batchName, canEnter, currentStage, fabricName, heldPieces, isClosed, pieceKey, RECEIVES, sumPieces, toReceive,
   type Piece, type ProductionBatch, type ProductionStage,
 } from '@/lib/production'
 import { errorMessage, formatDate, todayISO } from '@/lib/utils'
@@ -58,8 +58,35 @@ function FlowTable({ batch }: { batch: ProductionBatch }) {
   )
 }
 
+const STEPS: { key: ProductionStage | 'warehouse'; label: string }[] = [
+  { key: 'cutting', label: 'Cut' },
+  { key: 'stitching', label: 'Stitch' },
+  { key: 'clipping', label: 'Clip' },
+  { key: 'quality', label: 'Quality' },
+  { key: 'warehouse', label: 'Store' },
+]
+
+/** Which departments have closed the team, and where it is now. */
+function StepBar({ batch }: { batch: ProductionBatch }) {
+  const { entriesByBatch } = useProduction()
+  const now = currentStage(batch, entriesByBatch.get(batch.id) ?? [])
+  const place = now === null ? STEPS.length : STEPS.findIndex((s) => s.key === now)
+  return (
+    <ol className="grid grid-cols-5 gap-1 border-t border-white/10 px-2 py-3">
+      {STEPS.map((step, i) => (
+        <li key={step.key} aria-current={i === place ? 'step' : undefined} className={`flex flex-col items-center gap-1 text-xs font-bold ${i < place ? 'text-neon-green' : i === place ? 'text-neon-amber' : 'text-slate-500'}`}>
+          <span className={`flex h-9 w-9 items-center justify-center rounded-full border-2 text-base ${i < place ? 'border-neon-green bg-neon-green/15' : i === place ? 'border-neon-amber bg-neon-amber/15' : 'border-white/15'}`}>
+            {i < place ? <Check size={20} aria-label="Closed" /> : i === place ? <LockOpen size={18} aria-label="Open" /> : i + 1}
+          </span>
+          {step.label}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 /** Cotton teams have no printed count to work against, so cutting adds pieces per size while the team is open. */
-function AddCutPieces({ batch }: { batch: ProductionBatch }) {
+function AddCutPieces({ batch, onSaved }: { batch: ProductionBatch; onSaved: () => void }) {
   const { categories, entriesByBatch, addPieces } = useProduction()
   const { showToast } = useToast()
   const [counts, setCounts] = useState<SizeCounts>({})
@@ -81,6 +108,7 @@ function AddCutPieces({ batch }: { batch: ProductionBatch }) {
       showToast('success', `Saved: ${sumPieces(items)} pieces`)
       setCounts({})
       setOpen(false)
+      onSaved()
     } catch (err) {
       setError(errorMessage(err, 'Not saved. Try again.'))
     } finally {
@@ -146,11 +174,17 @@ function HeldCard({ batch, held }: { batch: ProductionBatch; held: Piece[] }) {
 }
 
 /** Everything about one team, with only the actions `stage` is responsible for. Without a stage it is the owner's view. */
-export function TeamPage({ batch, stage, onBack }: { batch: ProductionBatch; stage?: ProductionStage | 'warehouse'; onBack: () => void }) {
+export function TeamPage({ batch, stage, askToClose = false, onBack }: {
+  batch: ProductionBatch
+  stage?: ProductionStage | 'warehouse'
+  /** Set right after cutting saved a new team, to ask whether it can go to stitching. */
+  askToClose?: boolean
+  onBack: () => void
+}) {
   const { role, entriesByBatch, categories, payments, completeTeam, setPicture } = useProduction()
   const { showToast } = useToast()
   const article = useArticle(batch)
-  const [completing, setCompleting] = useState(false)
+  const [completing, setCompleting] = useState(askToClose)
   const [busy, setBusy] = useState(false)
   // The braces matter: newer browsers return a promise from scrollTo, which React would take for a clean-up.
   useEffect(() => { window.scrollTo(0, 0) }, [])
@@ -162,6 +196,9 @@ export function TeamPage({ batch, stage, onBack }: { batch: ProductionBatch; sta
   const available = work ? availableFor(batch, entries, categories, work) : []
   const held = heldPieces(entries, categories)
   const isTeam = batch.batch_type === 'team'
+  // A department sees its own state; the owner's view and the warehouse see the whole way.
+  const now = currentStage(batch, entries)
+  const closed = work && work !== 'sublimation' ? isClosed(batch, entries, work) : now === null
   const cutPieces = sumPieces(entries.filter((e) => e.stage === 'cutting'))
   const uncut = work === 'cutting' ? sumPieces(available) : 0
   const payment = payments.find((p) => p.batch_id === batch.id)
@@ -191,26 +228,23 @@ export function TeamPage({ batch, stage, onBack }: { batch: ProductionBatch; sta
             <h2 className={`text-3xl font-bold ${isTeam ? 'text-white' : 'text-neon-red'}`}>{batchName(batch)}</h2>
             <p className="mt-1 flex items-center gap-2 text-base text-slate-300">
               {batch.colour && <ColourDot colour={batch.colour} />}
-              {isTeam ? [article, batch.colour].filter(Boolean).join(' · ') : 'Urgent work'}
+              {isTeam ? [article, fabricName(batch)].filter(Boolean).join(' · ') : 'Urgent work'}
             </p>
             <p className="text-sm text-slate-400">{formatDate(batch.cut_date)}{batch.notes && ` · ${batch.notes}`}</p>
           </div>
           {isTeam && (
-            <span className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${batch.completed_at ? 'bg-neon-green/15 text-neon-green' : 'bg-neon-amber/15 text-neon-amber'}`}>
-              {batch.completed_at ? 'Complete' : 'Open'}
+            <span className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${closed ? 'bg-neon-green/15 text-neon-green' : 'bg-neon-amber/15 text-neon-amber'}`}>
+              {closed ? 'Closed' : 'Open'}
             </span>
           )}
         </div>
+        {isTeam && <StepBar batch={batch} />}
       </div>
-
-      {isTeam && !batch.picture_path && mayWork && (work === 'sublimation' || work === 'cutting') && (
-        <PictureButtons disabled={busy} onPick={(file) => act(() => setPicture(batch.id, file), 'Picture saved')} />
-      )}
 
       {mayWork && <WrongCounts entries={entries.filter((e) => e.stage === work && e.status === 'disputed')} />}
       {receive.length > 0 && <ReceiveCard batch={batch} entries={receive} />}
-      {work && available.length > 0 && <WorkCard batch={batch} stage={work} available={available} />}
-      {work === 'cutting' && mayWork && isTeam && batch.start_stage === 'cutting' && !batch.completed_at && <AddCutPieces batch={batch} />}
+      {work && available.length > 0 && <WorkCard batch={batch} stage={work} available={available} onAllDone={!isTeam ? undefined : work === 'cutting' ? () => setCompleting(true) : onBack} />}
+      {work === 'cutting' && mayWork && isTeam && batch.start_stage === 'cutting' && !batch.completed_at && <AddCutPieces batch={batch} onSaved={() => setCompleting(true)} />}
       {work === 'quality' && mayWork && held.length > 0 && <HeldCard batch={batch} held={held} />}
 
       {work === 'cutting' && mayWork && isTeam && !batch.completed_at && cutPieces > 0 && (
@@ -218,8 +252,12 @@ export function TeamPage({ batch, stage, onBack }: { batch: ProductionBatch; sta
           className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-neon-green/60 bg-neon-green/15 py-5 text-xl font-bold text-neon-green"
           onClick={() => setCompleting(true)}
         >
-          <CheckCheck size={28} /> Team complete
+          <CheckCheck size={28} /> Done, send to stitching
         </button>
+      )}
+
+      {isTeam && !batch.picture_path && mayWork && (work === 'sublimation' || work === 'cutting') && (
+        <PictureButtons disabled={busy} onPick={(file) => act(() => setPicture(batch.id, file), 'Picture saved')} />
       )}
 
       <FlowTable batch={batch} />
@@ -233,15 +271,20 @@ export function TeamPage({ batch, stage, onBack }: { batch: ProductionBatch; sta
         </button>
       )}
 
-      <Modal open={completing} onClose={() => setCompleting(false)} title={`${batchName(batch)} complete?`} maxWidth="max-w-sm">
+      <Modal open={completing} onClose={() => setCompleting(false)} title={`${batchName(batch)}: send to stitching?`} maxWidth="max-w-sm">
         <div className="space-y-5 text-center">
           <p className="text-5xl font-bold text-white">{cutPieces}</p>
-          <p className="text-lg text-slate-300">Pieces, border and thread are all here?</p>
-          {uncut > 0 && <p className="text-lg font-bold text-neon-red">{uncut} printed pieces are not cut.</p>}
-          <button className="btn-primary w-full py-5 text-xl" disabled={busy} onClick={() => act(() => completeTeam(batch.id, true), 'Sent to stitching')}>
-            <CheckCheck size={26} /> Yes, send to stitching
-          </button>
-          <button className="btn-secondary w-full py-4 text-lg" onClick={() => setCompleting(false)}>Not yet</button>
+          {uncut > 0 ? (
+            <p className="text-lg font-bold text-neon-red">{uncut} printed pieces are not cut yet. Cut them, or mark them as held.</p>
+          ) : (
+            <>
+              <p className="text-lg text-slate-300">Pieces, border and thread are all here?</p>
+              <button className="btn-primary w-full py-5 text-xl" disabled={busy} onClick={() => act(async () => { await completeTeam(batch.id, true); onBack() }, 'Closed. Sent to stitching')}>
+                <CheckCheck size={26} /> Yes, send to stitching
+              </button>
+            </>
+          )}
+          <button className="btn-secondary w-full py-4 text-lg" onClick={() => setCompleting(false)}>{uncut > 0 ? 'Back' : 'Not yet, keep it open'}</button>
         </div>
       </Modal>
     </div>

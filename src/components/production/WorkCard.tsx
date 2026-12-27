@@ -14,10 +14,14 @@ interface Props {
   available: Piece[]
   /** Set where the card stands on its own instead of on the team's page. */
   showHeader?: boolean
+  /** Called once every piece that came in is accounted for. */
+  onAllDone?: () => void
 }
 
+const SENT_TO: Partial<Record<ProductionStage, string>> = { stitching: 'clipping', clipping: 'quality', quality: 'warehouse' }
+
 /** One batch waiting in a department: what came in on the left, boxes for what was really done on the right. */
-export function WorkCard({ batch, stage, available, showHeader }: Props) {
+export function WorkCard({ batch, stage, available, showHeader, onAllDone }: Props) {
   const { role, categoryName, addPieces } = useProduction()
   const { showToast } = useToast()
   const [done, setDone] = useState<Record<string, string>>({})
@@ -28,6 +32,7 @@ export function WorkCard({ batch, stage, available, showHeader }: Props) {
   const [error, setError] = useState<string | null>(null)
 
   const mayEnter = canEnter(role, stage)
+  const isTeam = batch.batch_type === 'team'
   const isQuality = stage === 'quality'
   const came = new Map(available.map((p) => [pieceKey(p), p.quantity]))
   const left = (i: PieceInput) => (came.get(pieceKey(i)) ?? 0) - i.quantity - (i.rejected ?? 0)
@@ -58,7 +63,10 @@ export function WorkCard({ batch, stage, available, showHeader }: Props) {
     setSaving(true)
     try {
       await addPieces(batch.id, stage, date, real)
-      showToast('success', `Saved: ${sumPieces(real)} pieces`)
+      const open = sumPieces(available) - real.reduce((sum, i) => sum + i.quantity + (i.rejected ?? 0) + (i.missing ?? 0), 0)
+      if (!isTeam || stage === 'cutting') showToast('success', `Saved: ${sumPieces(real)} pieces`)
+      else showToast('success', open > 0 ? `Saved. Still open: ${open} pieces left` : `Closed. Sent to ${SENT_TO[stage]}`)
+      if (open === 0) onAllDone?.()
       setDone({})
       setRejected({})
     } catch (err) {
@@ -114,7 +122,7 @@ export function WorkCard({ batch, stage, available, showHeader }: Props) {
             All
           </button>
           <button className="btn-primary py-4 text-xl" disabled={saving} onClick={check}>
-            <Check size={26} /> {saving ? 'Saving…' : 'Save'}
+            <Check size={26} /> {saving ? 'Saving…' : isTeam ? 'Done' : 'Save'}
           </button>
         </div>
       )}
@@ -131,7 +139,7 @@ export function WorkCard({ batch, stage, available, showHeader }: Props) {
               ))}
             </div>
             <button className="btn-primary w-full py-5 text-lg" onClick={() => save(leftover)}>
-              <Clock size={26} /> I will do them later
+              <Clock size={26} /> {isTeam ? 'Keep open, do them later' : 'I will do them later'}
             </button>
             <button className="btn-danger w-full py-5 text-lg" onClick={() => save(leftover.map((i) => ({ ...i, missing: left(i) })))}>
               <PackageX size={26} /> They are held

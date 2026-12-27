@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Check, ClipboardCheck, Clock, Flame, ListChecks, PackageOpen, PackageX, Pencil, Plus, Shirt, Users, Wallet, X } from 'lucide-react'
+import { Check, ClipboardCheck, Clock, Flame, ListChecks, LockOpen, PackageOpen, PackageX, Pencil, Plus, Shirt, Users, Wallet, X } from 'lucide-react'
 import { useProduction } from '@/context/ProductionContext'
 import { CategoryIcon } from './CategoryIcon'
 import { EditEntryModal, isEditable, WrongCounts } from './EditEntryModal'
@@ -10,11 +10,11 @@ import { PaymentsPanel } from './PaymentsPanel'
 import { TeamBoard, TileStatus, type Tile } from './TeamBoard'
 import { TeamPage } from './TeamPage'
 import { WorkCard } from './WorkCard'
-import { availableFor, batchName, canEnter, heldPieces, RECEIVES, STAGE_LABELS, sumPieces, toReceive, type ProductionEntry, type ProductionStage } from '@/lib/production'
+import { availableFor, batchName, canEnter, heldPieces, isClosed, RECEIVES, STAGE_LABELS, sumPieces, toReceive, type ProductionEntry, type ProductionStage } from '@/lib/production'
 import { formatDate, todayISO } from '@/lib/utils'
 
 const RECENT = 40
-const COMPLETE_SHOWN = 12
+const CLOSED_SHOWN = 12
 
 const STATUS = {
   verified: { icon: Check, label: 'Received', color: 'bg-neon-green/15 text-neon-green' },
@@ -81,6 +81,7 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
   const { openBatch, openTeam } = useOpenTeam()
   const [formKey, setFormKey] = useState(0)
   const [adding, setAdding] = useState(false)
+  const [justAdded, setJustAdded] = useState<number | null>(null)
   const mayEnter = canEnter(role, stage)
 
   const board = useMemo(
@@ -93,7 +94,8 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
             available: availableFor(batch, own, categories, stage),
             receive: sumPieces(toReceive(batch, own, RECEIVES[stage])),
             held: sumPieces(heldPieces(own, categories)),
-            cut: sumPieces(own.filter((e) => e.stage === 'cutting')),
+            done: sumPieces(own.filter((e) => e.stage === stage)),
+            closed: batch.batch_type === 'team' && isClosed(batch, own, stage),
           }
         })
         .sort((a, b) => Number(b.batch.batch_type === 'urgent') - Number(a.batch.batch_type === 'urgent') || a.batch.id - b.batch.id),
@@ -101,8 +103,8 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
   )
   const todo = board.filter((r) => r.receive > 0 || r.available.length > 0)
   const urgentCuts = board.filter((r) => r.batch.batch_type === 'urgent' && r.available.length > 0)
-  const openTeams = board.filter((r) => r.batch.batch_type === 'team' && !r.batch.completed_at)
-  const completeTeams = board.filter((r) => r.batch.completed_at).reverse()
+  const openTeams = board.filter((r) => r.batch.batch_type === 'team' && !r.closed)
+  const closedTeams = board.filter((r) => r.closed).reverse()
   const held = board.filter((r) => r.held > 0)
 
   const list: BigTab = { key: 'list', label: 'List', icon: ListChecks }
@@ -116,7 +118,7 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
   }[stage]
   const [tab, setTab] = useState(tabs[0].key)
 
-  if (openBatch) return <TeamPage key={openBatch.id} batch={openBatch} stage={stage} onBack={() => openTeam(null)} />
+  if (openBatch) return <TeamPage key={openBatch.id} batch={openBatch} stage={stage} askToClose={justAdded === openBatch.id} onBack={() => { setJustAdded(null); openTeam(null) }} />
 
   const workTiles: Tile[] = todo.map((r) => ({
     batch: r.batch,
@@ -146,7 +148,7 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
       )}
 
       {tab === 'teams' && (adding ? (
-        <TeamForm startStage="cutting" onSaved={(id) => { setAdding(false); openTeam(id) }} />
+        <TeamForm startStage="cutting" onSaved={(id) => { setAdding(false); setJustAdded(id); openTeam(id) }} />
       ) : (
         <>
           {mayEnter && <button className="btn-primary w-full py-5 text-xl" onClick={() => setAdding(true)}><Plus size={28} /> Add team</button>}
@@ -156,22 +158,22 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
               batch: r.batch,
               status: r.available.length > 0
                 ? <TileStatus tone="cyan"><Shirt size={20} /> {sumPieces(r.available)} to cut</TileStatus>
-                : <TileStatus tone="amber">{r.cut} cut · open</TileStatus>,
+                : <TileStatus tone="amber"><LockOpen size={20} /> {r.done} cut, not sent</TileStatus>,
             }))}
           />
-          {completeTeams.length > 0 && (
-            <>
-              <h2 className="flex items-center gap-2 pt-3 text-xl font-bold text-neon-green"><Check size={26} /> Complete</h2>
-              <TeamBoard
-                onOpen={openTeam}
-                tiles={completeTeams.slice(0, COMPLETE_SHOWN).map((r) => ({ batch: r.batch, status: <TileStatus tone="green"><Check size={20} /> {r.cut} cut</TileStatus> }))}
-              />
-            </>
-          )}
         </>
       ))}
 
       {tab === 'work' && (workTiles.length === 0 ? <Empty icon={Check} text="No work waiting" /> : <TeamBoard tiles={workTiles} onOpen={openTeam} />)}
+      {((tab === 'teams' && !adding) || tab === 'work') && closedTeams.length > 0 && (
+        <>
+          <h2 className="flex items-center gap-2 pt-3 text-xl font-bold text-neon-green"><Check size={26} /> Closed</h2>
+          <TeamBoard
+            onOpen={openTeam}
+            tiles={closedTeams.slice(0, CLOSED_SHOWN).map((r) => ({ batch: r.batch, status: <TileStatus tone="green"><Check size={20} /> {r.done} {stage === 'quality' ? 'passed' : 'done'}</TileStatus> }))}
+          />
+        </>
+      )}
       {tab === 'held' && (
         held.length === 0 ? <Empty icon={Check} text="No held pieces" /> : (
           <TeamBoard onOpen={openTeam} tiles={held.map((r) => ({ batch: r.batch, status: <TileStatus tone="red"><PackageX size={20} /> {r.held} held</TileStatus> }))} />

@@ -1634,6 +1634,7 @@ export type Database = {
           created_by_name: string | null
           created_at: string
           start_stage: 'sublimation' | 'cutting'
+          fabric: 'cotton' | 'polyester' | null
           colour: string | null
           completed_at: string | null
           completed_by_name: string | null
@@ -1649,6 +1650,7 @@ export type Database = {
           created_by_name?: string | null
           created_at?: string
           start_stage?: 'sublimation' | 'cutting'
+          fabric?: 'cotton' | 'polyester' | null
           colour?: string | null
           completed_at?: string | null
           completed_by_name?: string | null
@@ -1664,6 +1666,7 @@ export type Database = {
           created_by_name?: string | null
           created_at?: string
           start_stage?: 'sublimation' | 'cutting'
+          fabric?: 'cotton' | 'polyester' | null
           colour?: string | null
           completed_at?: string | null
           completed_by_name?: string | null
@@ -2672,7 +2675,7 @@ export type Database = {
       is_app_user: { Args: never; Returns: boolean }
       resolve_login_email: { Args: { p_username: string }; Returns: string }
       create_production_batch: {
-        Args: { p_type: string; p_start_stage: string; p_colour: string | null; p_picture_path: string | null; p_notes: string | null; p_cut_date: string; p_items: Json; p_team_number?: number | null }
+        Args: { p_type: string; p_start_stage: string; p_colour: string | null; p_picture_path: string | null; p_notes: string | null; p_cut_date: string; p_items: Json; p_team_number?: number | null; p_fabric?: string | null }
         Returns: number
       }
       add_production_entries: { Args: { p_batch_id: number; p_stage: string; p_entry_date: string; p_items: Json }; Returns: undefined }

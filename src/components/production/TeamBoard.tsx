@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { BatchPicture, ColourDot, useArticle } from './BatchHeader'
-import { batchName, type ProductionBatch } from '@/lib/production'
+import { batchName, fabricName, type ProductionBatch } from '@/lib/production'
 
 export interface Tile {
   batch: ProductionBatch
@@ -19,7 +19,7 @@ function TeamTile({ batch, status, onOpen }: Tile & { onOpen: (id: number) => vo
         {!urgent && (
           <span className="flex items-center gap-1.5 text-sm text-slate-400">
             {batch.colour && <ColourDot colour={batch.colour} />}
-            {article}
+            {[article, fabricName(batch)].filter(Boolean).join(' · ')}
           </span>
         )}
         {status}

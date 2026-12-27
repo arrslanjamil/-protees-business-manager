@@ -30,6 +30,8 @@ interface NewBatch {
   startStage: ProductionBatch['start_stage']
   /** Only the owner chooses a number; otherwise the next one is used. */
   teamNumber: number | null
+  /** null for urgent work. */
+  fabric: ProductionBatch['fabric']
   colour: string | null
   picture: File | null
   notes: string
@@ -169,7 +171,7 @@ export function ProductionProvider({ role, children }: { role: ProductionRole; c
     payments,
     categoryName: (id) => categories.find((c) => c.id === id)?.name ?? '—',
     refresh,
-    createBatch: async ({ type, startStage, teamNumber, colour, picture, notes, cutDate, items }) => {
+    createBatch: async ({ type, startStage, teamNumber, fabric, colour, picture, notes, cutDate, items }) => {
       const picturePath = picture ? await uploadPicture(picture) : null
       const { data, error: err } = await supabase.rpc('create_production_batch', {
         p_type: type,
@@ -180,6 +182,7 @@ export function ProductionProvider({ role, children }: { role: ProductionRole; c
         p_cut_date: cutDate,
         p_items: items as never,
         p_team_number: teamNumber,
+        p_fabric: fabric,
       })
       if (err) throw err
       await refresh()

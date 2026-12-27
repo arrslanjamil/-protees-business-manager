@@ -3,7 +3,7 @@ import { Flame } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useProduction } from '@/context/ProductionContext'
 import { CategoryIcon } from './CategoryIcon'
-import { batchName, COLOURS, type ProductionBatch } from '@/lib/production'
+import { batchName, COLOURS, fabricName, type ProductionBatch } from '@/lib/production'
 import { classNames, formatDate } from '@/lib/utils'
 
 const urlCache = new Map<string, string>()
@@ -61,7 +61,7 @@ export function BatchHeader({ batch }: { batch: ProductionBatch }) {
         <p className={`text-2xl font-bold ${urgent ? 'text-neon-red' : 'text-white'}`}>{batchName(batch)}</p>
         <p className="flex items-center gap-2 text-sm text-slate-400">
           {batch.colour && <ColourDot colour={batch.colour} />}
-          {urgent ? formatDate(batch.cut_date) : [article, batch.colour].filter(Boolean).join(' · ')}
+          {urgent ? formatDate(batch.cut_date) : [article, fabricName(batch)].filter(Boolean).join(' · ')}
         </p>
       </div>
     </div>
