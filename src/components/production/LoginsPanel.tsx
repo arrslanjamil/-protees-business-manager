@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { useToast } from '@/context/ToastContext'
 import { FACTORY_ROLE_LABELS, type FactoryRole } from '@/lib/factoryTypes'
 import { errorMessage } from '@/lib/utils'
+import { CLIPPING_OPEN } from '@/lib/production'
 
 const DEPARTMENTS: FactoryRole[] = ['sublimation_head', 'cutting_head', 'stitching_head', 'quality_head', 'store_manager']
 interface StaffLogin { id: string; name: string; username: string; role: FactoryRole | null }
@@ -68,7 +69,7 @@ export function LoginsPanel() {
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block"><span className="label-field">Department</span>
             <select className="input-field" value={role} onChange={(e) => setRole(e.target.value as FactoryRole)}>
-              {DEPARTMENTS.map((d) => <option key={d} value={d}>{FACTORY_ROLE_LABELS[d]}{d === 'stitching_head' ? ' + Clipping' : ''}</option>)}
+              {DEPARTMENTS.map((d) => <option key={d} value={d}>{FACTORY_ROLE_LABELS[d]}{CLIPPING_OPEN && d === 'stitching_head' ? ' + Clipping' : ''}</option>)}
             </select>
           </label>
           <label className="block"><span className="label-field">Person's name</span>

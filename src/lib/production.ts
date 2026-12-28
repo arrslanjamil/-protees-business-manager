@@ -14,7 +14,10 @@ export type BillStage = ProductionRate['stage']
 /** 'owner' is anyone who signs in to the Business Manager itself. */
 export type ProductionRole = 'owner' | FactoryRole
 
-export const STAGES: ProductionStage[] = ['sublimation', 'cutting', 'stitching', 'clipping', 'quality']
+/** The clipping department is closed for now; its rate is still paid. Mirrors production_clipping_open() in the database. */
+export const CLIPPING_OPEN: boolean = false
+export const STAGES: ProductionStage[] = (['sublimation', 'cutting', 'stitching', 'clipping', 'quality'] as ProductionStage[]).filter((s) => CLIPPING_OPEN || s !== 'clipping')
+const BEFORE_QUALITY: ProductionStage = CLIPPING_OPEN ? 'clipping' : 'stitching'
 /** Sublimation is counted but has no piece rate, so it is never in the weekly bill. */
 export const BILL_STAGES: BillStage[] = ['cutting', 'stitching', 'clipping', 'quality']
 export const STAGE_LABELS: Record<ProductionStage, string> = {
@@ -30,19 +33,19 @@ export function canEnter(role: ProductionRole, stage: ProductionStage): boolean 
   if (role === 'owner') return true
   if (role === 'sublimation_head') return stage === 'sublimation'
   if (role === 'cutting_head') return stage === 'cutting'
-  if (role === 'stitching_head') return stage === 'stitching' || stage === 'clipping'
+  if (role === 'stitching_head') return stage === 'stitching' || (CLIPPING_OPEN && stage === 'clipping')
   return role === 'quality_head' && stage === 'quality'
 }
 
 export function canVerify(role: ProductionRole, stage: ProductionStage): boolean {
   if (role === 'owner') return true
   if (role === 'stitching_head') return stage === 'cutting'
-  if (role === 'quality_head') return stage === 'clipping'
+  if (role === 'quality_head') return stage === BEFORE_QUALITY
   return role === 'store_manager' && stage === 'quality'
 }
 
 /** What each department counts in before it starts. Cutting and clipping just start working. */
-export const RECEIVES: Partial<Record<ProductionStage | 'warehouse', ProductionStage>> = { stitching: 'cutting', quality: 'clipping', warehouse: 'quality' }
+export const RECEIVES: Partial<Record<ProductionStage | 'warehouse', ProductionStage>> = { stitching: 'cutting', quality: BEFORE_QUALITY, warehouse: 'quality' }
 
 /** As sold on protees.pk and littlepeanuts.pk. Each category keeps its own list. */
 export const SIZE_LISTS = {

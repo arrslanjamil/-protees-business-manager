@@ -6,7 +6,7 @@ import { Modal } from '@/components/ui/Modal'
 import { BatchHeader } from './BatchHeader'
 import { NumberBox, PieceLabel } from './parts'
 import { ReasonPicker } from './ShortPieces'
-import { MAKES_AGAIN, canEnter, pieceKey, STAGE_LABELS, STAGES, sumPieces, type Piece, type ProductionBatch, type ProductionStage } from '@/lib/production'
+import { CLIPPING_OPEN, MAKES_AGAIN, canEnter, pieceKey, STAGE_LABELS, STAGES, sumPieces, type Piece, type ProductionBatch, type ProductionStage } from '@/lib/production'
 import { errorMessage, todayISO } from '@/lib/utils'
 
 interface Props {
@@ -19,7 +19,7 @@ interface Props {
   onAllDone?: () => void
 }
 
-const SENT_TO: Partial<Record<ProductionStage, string>> = { stitching: 'clipping', clipping: 'quality', quality: 'warehouse' }
+const SENT_TO: Partial<Record<ProductionStage, string>> = { stitching: CLIPPING_OPEN ? 'clipping' : 'quality', clipping: 'quality', quality: 'warehouse' }
 
 /** One batch waiting in a department: what came in on the left, boxes for what was really done on the right. */
 export function WorkCard({ batch, stage, available, showHeader, onAllDone }: Props) {

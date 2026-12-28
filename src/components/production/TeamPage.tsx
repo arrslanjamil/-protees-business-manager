@@ -13,7 +13,7 @@ import { ShortCard, ShortHistory } from './ShortPieces'
 import { countError, SizeBoxes, sizeItems, type SizeCounts } from './SizeBoxes'
 import { WorkCard } from './WorkCard'
 import {
-  availableFor, batchFlow, batchName, canEnter, currentStage, fabricName, heldPieces, isClosed, MAKES_AGAIN, pieceKey, RECEIVES, shortPieces, sumPieces, toReceive,
+  availableFor, batchFlow, batchName, canEnter, currentStage, fabricName, heldPieces, isClosed, MAKES_AGAIN, pieceKey, RECEIVES, STAGES, shortPieces, sumPieces, toReceive,
   type Piece, type ProductionBatch, type ProductionStage,
 } from '@/lib/production'
 import { errorMessage, formatDate, todayISO } from '@/lib/utils'
@@ -22,14 +22,14 @@ import { errorMessage, formatDate, todayISO } from '@/lib/utils'
 function FlowTable({ batch }: { batch: ProductionBatch }) {
   const { entriesByBatch, categories, categoryName } = useProduction()
   const rows = batchFlow(batch, entriesByBatch.get(batch.id) ?? [], categories)
-  const columns: { key: ProductionStage | 'warehouse'; label: string }[] = [
+  const columns = ([
     ...(batch.start_stage === 'sublimation' ? [{ key: 'sublimation' as const, label: 'Print' }] : []),
     { key: 'cutting', label: 'Cut' },
     { key: 'stitching', label: 'Stitch' },
     { key: 'clipping', label: 'Clip' },
     { key: 'quality', label: 'Pass' },
     { key: 'warehouse', label: 'Store' },
-  ]
+  ] as { key: ProductionStage | 'warehouse'; label: string }[]).filter((c) => c.key === 'warehouse' || STAGES.includes(c.key))
   return (
     <div className="card overflow-x-auto p-2">
       <table className="w-full text-center">
@@ -59,13 +59,13 @@ function FlowTable({ batch }: { batch: ProductionBatch }) {
   )
 }
 
-const STEPS: { key: ProductionStage | 'warehouse'; label: string }[] = [
+const STEPS = ([
   { key: 'cutting', label: 'Cut' },
   { key: 'stitching', label: 'Stitch' },
   { key: 'clipping', label: 'Clip' },
   { key: 'quality', label: 'Quality' },
   { key: 'warehouse', label: 'Store' },
-]
+] as { key: ProductionStage | 'warehouse'; label: string }[]).filter((s) => s.key === 'warehouse' || STAGES.includes(s.key))
 
 /** Which departments have closed the team, and where it is now. */
 function StepBar({ batch }: { batch: ProductionBatch }) {

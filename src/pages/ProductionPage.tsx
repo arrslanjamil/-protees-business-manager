@@ -10,6 +10,7 @@ import { RatesPanel } from '@/components/production/RatesPanel'
 import { StagePanel } from '@/components/production/StagePanel'
 import { WarehousePanel } from '@/components/production/WarehousePanel'
 import { classNames } from '@/lib/utils'
+import { CLIPPING_OPEN } from '@/lib/production'
 
 const TABS = [
   { key: 'overview', label: 'Overview', render: () => <OverviewPanel /> },
@@ -24,6 +25,8 @@ const TABS = [
   { key: 'rates', label: 'Rates', render: () => <RatesPanel /> },
   { key: 'logins', label: 'Logins', render: () => <LoginsPanel /> },
 ]
+
+const OPEN_TABS = TABS.filter((t) => CLIPPING_OPEN || t.key !== 'clipping')
 
 function ProductionContent() {
   const { loading, error, refresh } = useProduction()
@@ -42,7 +45,7 @@ function ProductionContent() {
         <button className="btn-secondary" onClick={refresh}><RefreshCw size={15} /> Refresh</button>
       </div>
       <div className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
+        {OPEN_TABS.map((t) => (
           <button
             key={t.key}
             type="button"
@@ -57,7 +60,7 @@ function ProductionContent() {
         ))}
       </div>
       {error && <p role="alert" className="text-sm text-neon-red">{error}</p>}
-      {loading ? <Loader2 size={24} className="mx-auto animate-spin text-neon-cyan" /> : TABS.find((t) => t.key === tab)?.render()}
+      {loading ? <Loader2 size={24} className="mx-auto animate-spin text-neon-cyan" /> : OPEN_TABS.find((t) => t.key === tab)?.render()}
     </div>
   )
 }

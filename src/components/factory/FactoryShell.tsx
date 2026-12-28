@@ -18,6 +18,7 @@ import { ProductionProvider } from '@/context/ProductionContext'
 import { FACTORY_ROLE_LABELS, type FactoryRole } from '@/lib/factoryTypes'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { classNames } from '@/lib/utils'
+import { CLIPPING_OPEN } from '@/lib/production'
 
 interface FactoryNavItem {
   to: string
@@ -35,7 +36,7 @@ const NAV_ITEMS: FactoryNavItem[] = [
   { to: '/factory/sublimation', label: 'Sublimation', icon: Sparkles, roles: ['admin', 'sublimation_head'] },
   { to: '/factory/cutting', label: 'Cutting', icon: Scissors, roles: ['admin', 'cutting_head'] },
   { to: '/factory/stitching', label: 'Stitching', icon: Factory, roles: ['admin', 'stitching_head'] },
-  { to: '/factory/clipping', label: 'Clipping', icon: Scissors, roles: ['admin', 'stitching_head'] },
+  ...(CLIPPING_OPEN ? [{ to: '/factory/clipping', label: 'Clipping', icon: Scissors, roles: ['admin', 'stitching_head'] as FactoryRole[] }] : []),
   { to: '/factory/quality', label: 'Quality', icon: ShieldCheck, roles: ['admin', 'quality_head'] },
   { to: '/factory/store', label: 'Warehouse', icon: Store, roles: ['admin', 'store_manager'] },
   { to: '/factory/shopify', label: 'Shopify', icon: ShoppingBag, roles: ['admin'] },

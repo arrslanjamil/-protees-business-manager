@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Route, Routes, Navigate } from 'react-router-dom'
 import { ShoppingBag, Sparkles } from 'lucide-react'
 import { DataProvider } from '@/context/DataContext'
 import { CollectionsProvider } from '@/context/CollectionsContext'
@@ -39,6 +39,7 @@ import { FactoryProductDetailPage } from '@/pages/factory/FactoryProductDetailPa
 import { FactoryProductionPlansPage } from '@/pages/factory/FactoryProductionPlansPage'
 import { FactoryTeamMembersPage } from '@/pages/factory/FactoryTeamMembersPage'
 import { FactoryComingSoonPage } from '@/pages/factory/FactoryComingSoonPage'
+import { CLIPPING_OPEN } from '@/lib/production'
 
 export default function App() {
   return (
@@ -95,7 +96,7 @@ export default function App() {
                         <Route path="sublimation" element={<FactoryStagePage stage="sublimation" />} />
                         <Route path="cutting" element={<FactoryStagePage stage="cutting" />} />
                         <Route path="stitching" element={<FactoryStagePage stage="stitching" />} />
-                        <Route path="clipping" element={<FactoryStagePage stage="clipping" />} />
+                        <Route path="clipping" element={CLIPPING_OPEN ? <FactoryStagePage stage="clipping" /> : <Navigate to="/factory/stitching" replace />} />
                         <Route path="quality" element={<FactoryStagePage stage="quality" />} />
                         <Route path="store" element={<FactoryStagePage stage="warehouse" />} />
                         <Route path="shopify" element={<FactoryComingSoonPage icon={ShoppingBag} title="Shopify" phase="Phase 5" />} />
