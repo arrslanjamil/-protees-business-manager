@@ -157,6 +157,12 @@ export function StagePanel({ stage }: { stage: ProductionStage }) {
         ))
       )}
 
+      {tab === 'urgent' && urgentCuts.length > 1 && (
+        <p className="card flex items-center justify-between text-2xl font-bold text-white">
+          All urgent <span className="text-4xl text-neon-amber">{urgentCuts.reduce((sum, r) => sum + sumPieces(r.available), 0)}</span>
+        </p>
+      )}
+
       {tab === 'urgent' && printAgain('urgent').map(({ batch }) => (
         <ShortCard key={batch.id} batch={batch} at="cutting" view={mayEnter ? 'report' : 'look'} showHeader />
       ))}

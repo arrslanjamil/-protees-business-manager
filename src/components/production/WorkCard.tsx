@@ -42,6 +42,8 @@ export function WorkCard({ batch, stage, available, showHeader, onAllDone }: Pro
   const left = (i: PieceInput) => (came.get(pieceKey(i)) ?? 0) - i.quantity - (i.rejected ?? 0)
   const nameOf = (p: Pick<Piece, 'category_id' | 'size'>) => (p.size ? `Size ${p.size}` : categoryName(p.category_id))
 
+  const typed = (boxes: Record<string, string>) => available.reduce((sum, p) => sum + (Number(boxes[pieceKey(p)]) || 0), 0)
+
   function check() {
     setError(null)
     const items = available
@@ -120,6 +122,12 @@ export function WorkCard({ batch, stage, available, showHeader, onAllDone }: Pro
             </div>
           )
         })}
+        <div className={`grid items-center gap-2 border-t-2 border-white/20 pt-3 ${columns}`}>
+          <span className="text-lg font-bold text-white">Total</span>
+          <span className={`text-center font-bold text-neon-amber ${isQuality ? 'text-xl' : 'text-3xl'}`}>{sumPieces(available)}</span>
+          {mayEnter && <span className={`text-center text-2xl font-bold ${isQuality ? 'text-neon-green' : 'text-neon-cyan'}`}>{typed(done) || ''}</span>}
+          {mayEnter && isQuality && <span className="text-center text-2xl font-bold text-neon-red">{typed(rejected) || ''}</span>}
+        </div>
       </div>
       {role === 'owner' && <input type="date" aria-label="Date of this work" className="input-field" max={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} />}
       {error && <p role="alert" className="text-center text-lg font-bold text-neon-red">{error}</p>}

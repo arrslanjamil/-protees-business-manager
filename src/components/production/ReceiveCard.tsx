@@ -5,7 +5,7 @@ import { useToast } from '@/context/ToastContext'
 import { Modal } from '@/components/ui/Modal'
 import { NumberBox, PieceLabel } from './parts'
 import { ReasonPicker } from './ShortPieces'
-import { STAGE_LABELS, type ProductionBatch, type ProductionEntry } from '@/lib/production'
+import { STAGE_LABELS, sumPieces, type ProductionBatch, type ProductionEntry } from '@/lib/production'
 import { errorMessage } from '@/lib/utils'
 
 /**
@@ -65,6 +65,11 @@ export function ReceiveCard({ batch, entries }: { batch: ProductionBatch; entrie
             <NumberBox label={`Counted ${e.size ?? e.category_id}`} tone="amber" value={counted[e.id] ?? ''} onChange={(v) => setCounted((p) => ({ ...p, [e.id]: v }))} />
           </div>
         ))}
+        <div className="grid grid-cols-[1fr_4.5rem_6.5rem] items-center gap-2 border-t-2 border-white/20 pt-3">
+          <span className="text-lg font-bold text-white">Total</span>
+          <span className="text-center text-3xl font-bold text-neon-amber">{sumPieces(entries)}</span>
+          <span className="text-center text-2xl font-bold text-neon-amber">{entries.reduce((sum, e) => sum + (Number(counted[e.id]) || 0), 0) || ''}</span>
+        </div>
       </div>
       {error && <p role="alert" className="text-center text-lg font-bold text-neon-red">{error}</p>}
       {filled.length > 0 ? (
